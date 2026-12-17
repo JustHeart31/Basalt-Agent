@@ -43,6 +43,29 @@ python -m pip install -e ".[dev]"
 cp .env.example .env
 ```
 
+在 `.env` 中配置 OpenAI 兼容接口信息后，可直接用内置 `BashTool` 运行最简 Agent Loop：
+
+```bash
+# 单次任务（模型不再返回工具调用时自动结束）
+python -m basalt_agent "查看当前目录并总结 pyproject.toml 内容"
+
+# 连续多轮对话（使用全局 messages 保留上下文）
+python -m basalt_agent
+```
+
+Python 调用示例：
+
+```python
+from basalt_agent import BasaltAgent, BashTool, OpenAICompatModel
+
+agent = BasaltAgent(
+    model=OpenAICompatModel.from_env(),
+    tools=[BashTool()],
+)
+result = agent.run("列出当前目录的文件")
+print(result.content)
+```
+
 在仓库根目录运行全套本地质量检查：
 
 ```bash
@@ -63,6 +86,12 @@ basalt-agent/
 ├── scripts/
 │   └── check.sh               # 本地一键检查脚本
 ├── src/basalt_agent/          # 核心源码包
+│   ├── agent.py               # BasaltAgent 主循环（全局 messages）
+│   ├── cli.py                 # 命令行入口
+│   ├── protocols.py           # Model / Tool 抽象契约
+│   ├── types.py               # Message / ToolCall / AgentResult 类型
+│   ├── models/                # OpenAI 兼容模型适配器
+│   └── tools/                 # 工具实现（当前含 BashTool）
 ├── tests/
 │   ├── unit/                  # 离线单元测试（快速、确定性）
 │   └── integration/           # 集成测试（需外部服务 / API）
@@ -75,12 +104,12 @@ basalt-agent/
 
 ## 机制演进
 
-**`v0.1.0` 已完成项目初始化和质量检查配置**。下一步将设计核心接口与控制循环。
+**`v0.1.0` 已完成项目初始化和最简 Agent Loop 实现**。
 
 | 阶段 | 聚焦主题 | 关键产出 | 状态 |
 | --- | --- | --- | --- |
 | 00 | 项目初始化与质量门禁 | `src/basalt_agent`、`ruff` + `mypy` + `pytest` + CI | 已完成 |
-| 01 | 核心抽象与基础循环 | 待按思路设计（Model / Tool / Loop 契约） | 待启动 |
+| 01 | 最简 Agent Loop | 全局 `messages`、`BashTool`、无 tool call 终止、`OpenAICompatModel` | 已完成 |
 | 02+ | 机制扩展与组合 | 记忆、规划/反思、HITL、多智能体、评测集 | 规划中 |
 
 ## 质量门禁
@@ -97,4 +126,5 @@ basalt-agent/
 
 - [架构与演进指南](docs/ARCHITECTURE.md)
 - [ADR-001：仓库工程基础与质量门禁](docs/decisions/001-repo-foundation.md)
+- [ADR-002：最简全局对话 Agent Loop 与 Bash 工具契约](docs/decisions/002-minimal-agent-loop.md)
 - [协作规范 AGENTS.md](AGENTS.md)

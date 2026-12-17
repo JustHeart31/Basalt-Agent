@@ -21,6 +21,9 @@ dev = [
     "mypy>=1.11",
 ]
 
+[project.scripts]
+basalt = "basalt_agent.cli:main"
+
 [project.urls]
 Repository = "https://github.com/JustHeart31/Basalt-Agent"
 
