@@ -1,0 +1,38 @@
+# Python caches & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Tool caches & coverage
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local secrets & overrides (never commit)
+.env
+.env.*
+!.env.example
+*.local.yaml
+
+# Agent runtime outputs & logs
+trajectories/
+runs/
+logs/
+*.traj.json
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
