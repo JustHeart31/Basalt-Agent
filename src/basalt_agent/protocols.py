@@ -1,4 +1,4 @@
-"""Structural contracts decoupling the agent loop from models and tools."""
+"""用于隔离 Agent 主循环与具体模型、工具实现的抽象协议。"""
 
 from collections.abc import Sequence
 from typing import Any, Protocol
@@ -7,25 +7,25 @@ from basalt_agent.types import Message, ModelResponse, ToolSchema
 
 
 class Model(Protocol):
-    """Language model contract used by agent control loops."""
+    """语言模型调用协议：负责根据全局消息历史生成下一轮回复。"""
 
     def generate(
         self,
         messages: Sequence[Message],
         tools: Sequence[ToolSchema] = (),
     ) -> ModelResponse:
-        """Generate the next assistant turn given conversation history and available tools."""
+        """根据当前对话历史和可用工具列表生成下一轮 assistant 响应。"""
         ...
 
 
 class Tool(Protocol):
-    """Executable tool contract invoked by the agent loop."""
+    """可执行工具协议：由 Agent 主循环按名称调度执行。"""
 
     @property
     def schema(self) -> ToolSchema:
-        """Return the tool schema advertised to the model."""
+        """返回暴露给模型的工具 Schema。"""
         ...
 
     def execute(self, arguments: dict[str, Any]) -> str:
-        """Run the tool with parsed arguments and return a plain-text observation."""
+        """使用解析后的参数执行工具，返回纯文本观察结果。"""
         ...

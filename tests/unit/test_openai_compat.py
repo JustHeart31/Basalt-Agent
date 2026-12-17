@@ -1,3 +1,5 @@
+"""OpenAICompatModel 消息解析与请求组装的离线单元测试。"""
+
 import io
 import json
 from typing import Any
@@ -10,6 +12,7 @@ from basalt_agent.types import ToolSchema
 
 
 def test_parse_openai_message_text_only() -> None:
+    """无工具调用时应只解析文本内容。"""
     resp = parse_openai_message({"role": "assistant", "content": "hello"})
 
     assert resp.content == "hello"
@@ -17,6 +20,7 @@ def test_parse_openai_message_text_only() -> None:
 
 
 def test_parse_openai_message_handles_valid_and_malformed_tool_calls() -> None:
+    """合法与畸形 JSON 参数的工具调用均应安全解析，不抛出异常。"""
     resp = parse_openai_message(
         {
             "role": "assistant",
@@ -44,6 +48,7 @@ def test_parse_openai_message_handles_valid_and_malformed_tool_calls() -> None:
 
 
 def test_openai_compat_model_generate_formats_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    """generate() 应向规范化后的接口路径发送正确的 JSON 请求体。"""
     captured: dict[str, Any] = {}
 
     class FakeHTTPResponse:
@@ -99,6 +104,7 @@ def test_openai_compat_model_generate_formats_request(monkeypatch: pytest.Monkey
 
 
 def test_from_env_uses_openai_api_base_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """未设置 OPENAI_BASE_URL 时应自动回退读取 OPENAI_API_BASE。"""
     monkeypatch.setenv("OPENAI_API_KEY", "sk-env")
     monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
     monkeypatch.setenv("OPENAI_API_BASE", "https://proxy.example/v1")

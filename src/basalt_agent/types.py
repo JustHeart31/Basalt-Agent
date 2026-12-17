@@ -1,4 +1,4 @@
-"""Core data structures shared across models, tools, and agent loops."""
+"""模型层、工具层与 Agent 主循环共享的核心数据结构。"""
 
 from dataclasses import dataclass, field
 from typing import Any, Literal, TypeAlias
@@ -9,14 +9,14 @@ StopReason: TypeAlias = Literal["completed", "max_steps"]
 
 @dataclass(frozen=True, slots=True)
 class ToolSchema:
-    """JSON-Schema description of a callable tool exposed to the model."""
+    """暴露给大模型的工具 JSON-Schema 描述。"""
 
     name: str
     description: str
     parameters: dict[str, Any]
 
     def to_openai_tool(self) -> dict[str, Any]:
-        """Convert to the OpenAI Chat Completions tool definition shape."""
+        """转换为 OpenAI Chat Completions 接口所需的 tool 定义结构。"""
         return {
             "type": "function",
             "function": {
@@ -29,16 +29,17 @@ class ToolSchema:
 
 @dataclass(frozen=True, slots=True)
 class ToolCall:
-    """Normalized tool invocation parsed from a model response."""
+    """从模型回复中解析出的标准化工具调用请求。"""
 
     id: str
     name: str
     arguments: dict[str, Any] = field(default_factory=dict)
     raw_arguments: str = ""
+    # 当模型输出非法 JSON 参数时记录错误说明，便于作为观察结果反馈给模型自纠
     parse_error: str | None = None
 
     def to_openai_dict(self) -> dict[str, Any]:
-        """Serialize back into an OpenAI assistant message tool_call entry."""
+        """序列化回 OpenAI assistant 消息中的 tool_calls 条目。"""
         return {
             "id": self.id,
             "type": "function",
@@ -51,17 +52,18 @@ class ToolCall:
 
 @dataclass(frozen=True, slots=True)
 class ModelResponse:
-    """Normalized response returned by a Model implementation."""
+    """Model 层返回的标准化响应结构。"""
 
     content: str | None = None
     tool_calls: tuple[ToolCall, ...] = ()
 
     def to_assistant_message(self) -> Message:
-        """Convert to a standard assistant message dict for global conversation history."""
+        """转换为标准 assistant 消息字典，追加到全局对话历史。"""
         msg: Message = {
             "role": "assistant",
             "content": self.content,
         }
+        # 仅在存在工具调用时写入 tool_calls，避免部分兼容接口报错
         if self.tool_calls:
             msg["tool_calls"] = [call.to_openai_dict() for call in self.tool_calls]
         return msg
@@ -69,7 +71,7 @@ class ModelResponse:
 
 @dataclass(frozen=True, slots=True)
 class AgentResult:
-    """Final result produced by a single BasaltAgent.run() invocation."""
+    """单次 `BasaltAgent.run()` 执行完成后的返回结果。"""
 
     content: str
     steps: int

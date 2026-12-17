@@ -1,4 +1,4 @@
-"""Zero-dependency OpenAI-compatible Chat Completions model adapter."""
+"""零外部依赖的 OpenAI 兼容 Chat Completions 模型适配器。"""
 
 import json
 import os
@@ -12,11 +12,11 @@ from basalt_agent.types import Message, ModelResponse, ToolCall, ToolSchema
 
 
 class ModelError(RuntimeError):
-    """Raised when a model API request or response cannot be handled."""
+    """模型请求失败或响应格式无法解析时抛出的异常。"""
 
 
 def parse_openai_message(raw_message: dict[str, Any]) -> ModelResponse:
-    """Parse an OpenAI Chat Completions assistant message dict into ModelResponse."""
+    """将 OpenAI Chat Completions 返回的 message 字典解析为 ModelResponse。"""
     raw_content = raw_message.get("content")
     content = raw_content if isinstance(raw_content, str) else None
 
@@ -42,6 +42,7 @@ def parse_openai_message(raw_message: dict[str, Any]) -> ModelResponse:
             try:
                 loaded = json.loads(raw_args_str)
             except json.JSONDecodeError as exc:
+                # 保留格式错误信息交由主循环回传给模型，而不是在此直接崩溃
                 parse_error = f"invalid JSON arguments: {exc.msg}"
             else:
                 if isinstance(loaded, dict):
@@ -65,6 +66,7 @@ def parse_openai_message(raw_message: dict[str, Any]) -> ModelResponse:
 
 
 def _resolve_endpoint(base_url: str) -> str:
+    """规范化 base_url，自动补全 `/chat/completions` 路径。"""
     cleaned = base_url.rstrip("/")
     if cleaned.endswith("/chat/completions"):
         return cleaned
@@ -73,7 +75,7 @@ def _resolve_endpoint(base_url: str) -> str:
 
 @dataclass(slots=True)
 class OpenAICompatModel:
-    """Calls any OpenAI-compatible `/chat/completions` endpoint via Python stdlib."""
+    """通过 Python 标准库调用任意 OpenAI 兼容 `/chat/completions` 接口。"""
 
     model: str
     api_key: str
@@ -84,7 +86,7 @@ class OpenAICompatModel:
 
     @classmethod
     def from_env(cls) -> "OpenAICompatModel":
-        """Construct a client from standard environment variables."""
+        """从环境变量构造模型客户端（兼容 OPENAI_BASE_URL 与 OPENAI_API_BASE）。"""
         api_key = os.environ.get("OPENAI_API_KEY", "").strip()
         if not api_key:
             raise ModelError("OPENAI_API_KEY is not set.")
@@ -107,7 +109,7 @@ class OpenAICompatModel:
         messages: Sequence[Message],
         tools: Sequence[ToolSchema] = (),
     ) -> ModelResponse:
-        """Send chat completion request and return parsed ModelResponse."""
+        """发送一次对话补全请求并返回解析后的 ModelResponse。"""
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": list(messages),
@@ -127,6 +129,7 @@ class OpenAICompatModel:
         return parse_openai_message(message)
 
     def _post_json(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """发送 POST JSON 请求，对限流与临时服务端异常做指数退避重试。"""
         endpoint = _resolve_endpoint(self.base_url)
         body = json.dumps(payload).encode("utf-8")
         headers = {
@@ -145,6 +148,7 @@ class OpenAICompatModel:
                 return parsed
             except error.HTTPError as exc:
                 err_body = exc.read().decode("utf-8", errors="replace")
+                # 仅对限流（429）与服务端临时错误（5xx）重试；鉴权/参数错误直接抛出
                 retryable = exc.code in {429, 500, 502, 503, 504}
                 if not retryable or attempt == self.max_retries:
                     raise ModelError(f"HTTP {exc.code} from {endpoint}: {err_body}") from exc

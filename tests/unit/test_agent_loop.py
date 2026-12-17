@@ -1,3 +1,5 @@
+"""BasaltAgent 主循环的离线单元测试。"""
+
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -9,7 +11,7 @@ from basalt_agent.types import Message
 
 
 class FakeModel:
-    """Deterministic scripted model recording exact messages and tools per turn."""
+    """脚本化假模型：按预设序列返回响应，并记录每轮收到的 messages 与 tools 快照。"""
 
     def __init__(self, responses: list[ModelResponse]) -> None:
         self._responses = list(responses)
@@ -20,14 +22,16 @@ class FakeModel:
         messages: Sequence[Message],
         tools: Sequence[ToolSchema] = (),
     ) -> ModelResponse:
+        # 保存拷贝，避免后续追加消息影响历史快照断言
         snapshot = [dict(msg) for msg in messages]
         self.calls.append((snapshot, list(tools)))
         if not self._responses:
-            raise AssertionError("FakeModel ran out of scripted responses")
+            raise AssertionError("FakeModel 预设响应已耗尽")
         return self._responses.pop(0)
 
 
 def test_stops_immediately_when_no_tool_calls() -> None:
+    """模型未返回工具调用时，应立即在 1 步后正常结束。"""
     model = FakeModel([ModelResponse(content="direct answer", tool_calls=())])
     agent = BasaltAgent(model=model, tools=[BashTool()])
 
@@ -42,6 +46,7 @@ def test_stops_immediately_when_no_tool_calls() -> None:
 
 
 def test_executes_bash_tool_until_model_stops_calling_tools(tmp_path: Path) -> None:
+    """模型调用 bash 后应将观察结果写入 messages，直到不再调用工具为止。"""
     model = FakeModel(
         [
             ModelResponse(
@@ -80,6 +85,7 @@ def test_executes_bash_tool_until_model_stops_calling_tools(tmp_path: Path) -> N
 
 
 def test_preserves_global_messages_across_consecutive_runs() -> None:
+    """连续调用 run() 时，应复用同一份全局 messages 保留多轮上下文。"""
     model = FakeModel(
         [
             ModelResponse(content="first reply"),
@@ -103,6 +109,7 @@ def test_preserves_global_messages_across_consecutive_runs() -> None:
 
 
 def test_handles_multiple_tool_calls_in_one_turn() -> None:
+    """单轮回复包含多个工具调用时，应按顺序执行并全部写入 tool 消息。"""
     model = FakeModel(
         [
             ModelResponse(
@@ -142,6 +149,7 @@ def test_handles_multiple_tool_calls_in_one_turn() -> None:
 
 
 def test_recovers_from_unknown_tool_and_parse_error() -> None:
+    """遇到未知工具或参数 JSON 解析错误时，应将错误作为观察反馈给模型。"""
     model = FakeModel(
         [
             ModelResponse(
@@ -174,6 +182,7 @@ def test_recovers_from_unknown_tool_and_parse_error() -> None:
 
 
 def test_enforces_max_steps_guardrail_and_validates_config() -> None:
+    """应拦截非法初始化参数，并在达到 max_steps 时安全停机。"""
     looping_call = ModelResponse(
         content="still working",
         tool_calls=(

@@ -1,4 +1,4 @@
-"""Minimal command-line entry point for BasaltAgent."""
+"""BasaltAgent 最简命令行入口。"""
 
 import argparse
 import os
@@ -11,7 +11,7 @@ from basalt_agent.tools.bash import BashTool
 
 
 def load_dotenv(path: Path) -> None:
-    """Load simple KEY=VALUE lines from `.env` without overriding existing env vars."""
+    """从 `.env` 文件读取简单 KEY=VALUE 配置，不覆盖进程中已有的环境变量。"""
     if not path.is_file():
         return
     for raw_line in path.read_text(encoding="utf-8").splitlines():
@@ -26,13 +26,11 @@ def load_dotenv(path: Path) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run BasaltAgent with BashTool from the command line."""
-    parser = argparse.ArgumentParser(description="Run BasaltAgent with the bash tool.")
-    parser.add_argument(
-        "prompt", nargs="?", help="Single prompt to run; omit for interactive mode."
-    )
-    parser.add_argument("--max-steps", type=int, default=20, help="Maximum LLM turns per run.")
-    parser.add_argument("--cwd", type=Path, default=None, help="Working directory for bash tool.")
+    """加载环境配置并启动带 BashTool 的 BasaltAgent。"""
+    parser = argparse.ArgumentParser(description="使用最简 Bash 工具运行 BasaltAgent。")
+    parser.add_argument("prompt", nargs="?", help="单次运行的任务指令；留空则进入交互对话模式。")
+    parser.add_argument("--max-steps", type=int, default=20, help="单次运行允许的最大模型轮数。")
+    parser.add_argument("--cwd", type=Path, default=None, help="bash 工具执行命令时的工作目录。")
     args = parser.parse_args(argv)
 
     load_dotenv(Path(".env"))
@@ -48,7 +46,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(result.content)
         return 0 if result.stop_reason == "completed" else 1
 
-    print("BasaltAgent interactive mode (type 'exit' or Ctrl-D to quit).")
+    print("BasaltAgent 交互模式（输入 exit/quit 或 Ctrl-D 退出）。")
     while True:
         try:
             user_input = input("you> ").strip()

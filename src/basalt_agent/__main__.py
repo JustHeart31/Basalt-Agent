@@ -1,4 +1,4 @@
-"""Allow running via `python -m basalt_agent`."""
+"""支持通过 `python -m basalt_agent` 启动命令行入口。"""
 
 from basalt_agent.cli import main
 

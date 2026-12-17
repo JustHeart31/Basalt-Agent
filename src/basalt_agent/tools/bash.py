@@ -1,4 +1,4 @@
-"""Minimal bash execution tool with timeout and output truncation guardrails."""
+"""最简 Bash 命令执行工具，内置超时强杀与输出截断保护。"""
 
 import os
 import signal
@@ -27,6 +27,7 @@ _BASH_SCHEMA = ToolSchema(
 
 
 def _truncate(text: str, max_chars: int) -> str:
+    """超过字符上限时保留首尾片段，避免长输出撑爆上下文。"""
     if len(text) <= max_chars:
         return text
     omitted = len(text) - max_chars
@@ -36,6 +37,7 @@ def _truncate(text: str, max_chars: int) -> str:
 
 
 def _format_output(exit_code: int, stdout: str, stderr: str, max_output_chars: int) -> str:
+    """将退出码与标准输出/错误整理为统一文本观察结果。"""
     parts = [f"exit_code: {exit_code}"]
     if stdout:
         parts.append(f"stdout:\n{_truncate(stdout.rstrip(), max_output_chars)}")
@@ -48,7 +50,7 @@ def _format_output(exit_code: int, stdout: str, stderr: str, max_output_chars: i
 
 @dataclass(slots=True)
 class BashTool:
-    """Executes single bash commands in a fresh subprocess with timeout protection."""
+    """在独立子进程中执行单条 bash 命令，并提供超时清理保护。"""
 
     cwd: Path | None = None
     timeout_seconds: float = 30.0
@@ -63,15 +65,16 @@ class BashTool:
 
     @property
     def schema(self) -> ToolSchema:
-        """Return the bash tool schema."""
+        """返回 bash 工具的 Schema 定义。"""
         return self._schema
 
     def execute(self, arguments: dict[str, Any]) -> str:
-        """Run `bash -c <command>` and format exit code and output for the model."""
+        """执行 `bash -c <command>` 并返回格式化后的退出码与输出。"""
         command = arguments.get("command")
         if not isinstance(command, str) or not command.strip():
             return "Error: 'command' must be a non-empty string."
 
+        # 使用独立会话启动子进程，超时时可连同其派生子进程组一并清理
         proc = subprocess.Popen(
             ["bash", "-c", command],
             cwd=str(self.cwd) if self.cwd is not None else None,
@@ -94,6 +97,7 @@ class BashTool:
 
     @staticmethod
     def _terminate_process_group(proc: subprocess.Popen[str]) -> None:
+        """向整个子进程组发送 SIGKILL，防止后台子进程残留。"""
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:

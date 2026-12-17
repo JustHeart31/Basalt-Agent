@@ -38,7 +38,7 @@ basalt_agent = ["py.typed"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
-    "integration: tests that require external APIs, network, or heavy environment setup",
+    "integration: 需要外部 API、网络或重型环境配置的集成测试",
 ]
 
 [tool.ruff]
@@ -48,16 +48,19 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = [
-    "E",    # pycodestyle errors
-    "F",    # pyflakes
-    "I",    # isort
-    "UP",   # pyupgrade
-    "B",    # flake8-bugbear
-    "SIM",  # flake8-simplify
-    "RUF",  # ruff-specific rules
+    "E",    # pycodestyle 语法/风格错误
+    "F",    # pyflakes 未使用导入与未定义变量检查
+    "I",    # isort 导入排序
+    "UP",   # pyupgrade 现代 Python 语法升级
+    "B",    # flake8-bugbear 常见潜在缺陷
+    "SIM",  # flake8-simplify 代码简化建议
+    "RUF",  # ruff 专项检查规则
 ]
 ignore = [
-    "E501", # line length handled by formatter
+    "E501",   # 行宽统一由 ruff format 控制
+    "RUF001", # 允许中文字符串中的全角标点
+    "RUF002", # 允许中文 docstring 中的全角标点
+    "RUF003", # 允许中文注释中的全角标点
 ]
 
 [tool.ruff.format]

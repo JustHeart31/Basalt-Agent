@@ -1,4 +1,4 @@
-"""basalt_agent: a rock-solid, extensible AI agent repository."""
+"""basalt_agent：从零构建、稳健且可扩展的 AI Agent 仓库。"""
 
 from basalt_agent.agent import DEFAULT_SYSTEM_PROMPT, BasaltAgent
 from basalt_agent.models import ModelError, OpenAICompatModel

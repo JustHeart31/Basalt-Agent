@@ -1,16 +1,17 @@
-# Repository Guidelines for AI & Human Collaborators
+# 仓库协作与工程规范
 
-This repository is built iteratively: the user describes an idea or agent mechanism, and we design, implement, test, and document it cleanly.
+本仓库采用渐进式协作开发：由你提出 Agent 机制与设计思路，再共同完成接口设计、模块实现、离线测试与文档沉淀。
 
-## Engineering Standards
+## 工程准则
 
-1. **Keep modules decoupled**: Separate contracts/types, model adapters, tools, execution environments, memory, and agent control loops.
-2. **Strict typing**: All new code in `src/` and `tests/` must pass `mypy src tests` (`strict = true`).
-3. **Offline tests for every mechanism**: Use deterministic fakes/stubs in `tests/unit/` so core loop behavior, error handling, and edge cases are verified without network calls. Mark real-API tests with `@pytest.mark.integration`.
-4. **Record design shifts**: When introducing a new mechanism or changing a core contract, add or update an ADR in `docs/decisions/` and keep `docs/ARCHITECTURE.md` accurate.
-5. **Run the full quality gate before finishing**:
+1. **保持模块解耦**：将核心数据结构/协议、模型适配器、工具实现、执行环境、记忆系统与主控循环拆分开，避免耦合。
+2. **严格静态类型**：`src/` 和 `tests/` 下所有新增代码都必须通过 `mypy src tests`（`strict = true`）。
+3. **每种机制都配离线单测**：在 `tests/unit/` 中使用确定性的 Fake/Stub 验证主循环行为、异常处理与边界条件（不依赖网络和真实 API Key）。需要外部服务的测试用 `@pytest.mark.integration` 隔离在 `tests/integration/`。
+4. **中文注释与决策沉淀**：源码注释、docstring 与文档统一使用清晰简洁的中文；引入新机制或调整核心边界时，同步在 `docs/decisions/` 补充 ADR 记录并更新 `docs/ARCHITECTURE.md`。
+5. **收尾前运行全套门禁**：
    ```bash
    ./scripts/check.sh
    ```
-   (or `make check`).
-6. **Secret hygiene**: Never commit `.env`, API keys, or runtime trajectory logs.
+   （或 `make check`）。
+6. **提交前先保留待检状态**：完成修改并通过检查后，默认先保留工作区未提交状态（不主动 `git commit` / `git push`），等待检查确认后再提交。
+7. **密钥安全**：严禁提交 `.env`、API Key 或运行轨迹日志。

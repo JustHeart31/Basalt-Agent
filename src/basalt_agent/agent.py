@@ -1,4 +1,4 @@
-"""Minimal agent loop driven by global message history and tool calls."""
+"""基于全局对话历史（messages）与工具调用的最简 Agent 主循环。"""
 
 from collections.abc import Sequence
 
@@ -13,10 +13,10 @@ DEFAULT_SYSTEM_PROMPT = (
 
 
 class BasaltAgent:
-    """Simple agent loop using a shared global `messages` list.
+    """以共享全局 `messages` 列表驱动的最简 Agent Loop。
 
-    The loop stops when the model returns a response with no tool calls,
-    or when `max_steps` is reached as a safety guardrail.
+    终止条件：当模型返回结果不再包含任何工具调用时自然结束；
+    同时提供 `max_steps` 上限作为防死循环安全护栏。
     """
 
     def __init__(
@@ -41,6 +41,7 @@ class BasaltAgent:
             self._tools[name] = tool
         self._tool_schemas = tuple(tool.schema for tool in tools)
 
+        # 支持直接复用外部传入的全局 messages，或在初始化时创建新的对话列表
         if messages is not None:
             self.messages = messages
         elif system_prompt:
@@ -49,7 +50,7 @@ class BasaltAgent:
             self.messages = []
 
     def run(self, prompt: str) -> AgentResult:
-        """Append a user prompt to `self.messages` and loop until no tool calls remain."""
+        """将用户输入追加到全局 `self.messages`，循环执行直至模型不再发起工具调用。"""
         self.messages.append({"role": "user", "content": prompt})
 
         steps = 0
@@ -68,6 +69,7 @@ class BasaltAgent:
             self.messages.append(response.to_assistant_message())
             last_content = response.content or ""
 
+            # 终止条件：LLM 返回结果不再包含工具调用
             if not response.tool_calls:
                 return AgentResult(
                     content=last_content,
@@ -87,6 +89,7 @@ class BasaltAgent:
                 )
 
     def _execute_tool_call(self, call: ToolCall) -> str:
+        """执行单次工具调用；参数解析或工具异常会转为文本错误返回给模型。"""
         if call.parse_error is not None:
             return f"Error: {call.parse_error}"
 
@@ -97,5 +100,5 @@ class BasaltAgent:
 
         try:
             return tool.execute(call.arguments)
-        except Exception as exc:  # Keep loop resilient to unexpected tool failures
+        except Exception as exc:  # 捕获工具意外异常，避免单步失败直接中断主循环
             return f"Error executing tool '{call.name}': {exc}"
