@@ -6,6 +6,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from basalt_agent.agent import BasaltAgent
+from basalt_agent.hooks import (
+    HookRegistry,
+    OutputFormatPostToolHook,
+    PermissionPreToolHook,
+)
 from basalt_agent.models.openai_compat import OpenAICompatModel
 from basalt_agent.tools import create_default_tool_handler
 
@@ -26,7 +31,7 @@ def load_dotenv(path: Path) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """加载环境配置并启动配置好默认工具集的 BasaltAgent。"""
+    """加载环境配置并启动配置好默认工具集与 Hook 的 BasaltAgent。"""
     parser = argparse.ArgumentParser(description="使用基础工具集运行 BasaltAgent。")
     parser.add_argument("prompt", nargs="?", help="单次运行的任务指令；留空则进入交互对话模式。")
     parser.add_argument("--max-steps", type=int, default=20, help="单次运行允许的最大模型轮数。")
@@ -40,7 +45,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     load_dotenv(Path(".env"))
     model = OpenAICompatModel.from_env()
-    tool_handler = create_default_tool_handler(workspace=args.cwd)
+    hooks = HookRegistry(
+        pre_tool=[PermissionPreToolHook()],
+        post_tool=[OutputFormatPostToolHook()],
+    )
+    tool_handler = create_default_tool_handler(workspace=args.cwd, hooks=hooks)
     agent = BasaltAgent(
         model=model,
         tool_handler=tool_handler,

@@ -2,15 +2,22 @@
 
 from collections.abc import Sequence
 
+from basalt_agent.hooks import HookRegistry, PostToolContext, PreToolContext
 from basalt_agent.protocols import Tool
 from basalt_agent.types import ToolCall, ToolSchema
 
 
 class ToolHandler:
-    """集中管理已注册工具，负责 Schema 导出与工具调用统一分发。"""
+    """集中管理已注册工具，负责 Schema 导出、Hook 调度与工具调用统一分发。"""
 
-    def __init__(self, tools: Sequence[Tool] = ()) -> None:
+    def __init__(
+        self,
+        tools: Sequence[Tool] = (),
+        *,
+        hooks: HookRegistry | None = None,
+    ) -> None:
         self._tools: dict[str, Tool] = {}
+        self.hooks = hooks
         for tool in tools:
             self.register(tool)
 
@@ -37,17 +44,41 @@ class ToolHandler:
         """按注册顺序返回所有工具的 Schema，用于提供给模型。"""
         return tuple(tool.schema for tool in self._tools.values())
 
-    def handle(self, call: ToolCall) -> str:
-        """分发并执行单次工具调用，将错误统一转化为纯文本观察结果。"""
+    def handle(self, call: ToolCall, *, hooks: HookRegistry | None = None) -> str:
+        """分发并执行单次工具调用，依次触发 PreToolHook 与 PostToolHook。"""
+        active_hooks = hooks if hooks is not None else self.hooks
+        is_error = False
+
         if call.parse_error is not None:
-            return f"Error: {call.parse_error}"
+            output = f"Error: {call.parse_error}"
+            is_error = True
+        else:
+            tool = self._tools.get(call.name)
+            if tool is None:
+                available = ", ".join(sorted(self._tools)) or "(none)"
+                output = f"Error: unknown tool '{call.name}'. Available tools: {available}."
+                is_error = True
+            else:
+                decision = (
+                    active_hooks.run_pre_tool(PreToolContext(call=call))
+                    if active_hooks is not None
+                    else None
+                )
+                if decision is not None and not decision.allow:
+                    reason = decision.reason or f"Tool '{call.name}' blocked by pre-tool hook."
+                    output = f"Error: {reason}"
+                    is_error = True
+                else:
+                    try:
+                        output = tool.execute(call.arguments)
+                    except Exception as exc:  # 捕获工具意外异常，避免单步失败直接中断主循环
+                        output = f"Error executing tool '{call.name}': {exc}"
+                        is_error = True
+                    else:
+                        is_error = output.startswith("Error:")
 
-        tool = self._tools.get(call.name)
-        if tool is None:
-            available = ", ".join(sorted(self._tools)) or "(none)"
-            return f"Error: unknown tool '{call.name}'. Available tools: {available}."
-
-        try:
-            return tool.execute(call.arguments)
-        except Exception as exc:  # 捕获工具意外异常，避免单步失败直接中断主循环
-            return f"Error executing tool '{call.name}': {exc}"
+        if active_hooks is not None:
+            output = active_hooks.run_post_tool(
+                PostToolContext(call=call, output=output, is_error=is_error)
+            )
+        return output

@@ -9,7 +9,12 @@ import pytest
 from basalt_agent import (
     BasaltAgent,
     BashTool,
+    HookRegistry,
     ModelResponse,
+    OutputFormatPostToolHook,
+    PermissionPreToolHook,
+    StopContext,
+    StopDecision,
     ToolCall,
     ToolSchema,
     create_default_tool_handler,
@@ -269,3 +274,90 @@ def test_default_tool_handler_file_workflow_in_agent_loop(tmp_path: Path) -> Non
     assert [t.name for t in model.calls[0][1]] == ["bash", "read_file", "write_file", "edit_file"]
     assert "2: gamma" in agent.messages[-2]["content"]
     assert (tmp_path / "notes/todo.txt").read_text(encoding="utf-8") == "alpha\ngamma\n"
+
+
+def test_hooks_enforce_permissions_normalize_output_and_control_stop(tmp_path: Path) -> None:
+    """PreHook 权限拦截、PostHook 格式清洗与 StopHook 打回续跑应协同工作。"""
+    stop_attempts = 0
+
+    def require_verification(ctx: StopContext) -> StopDecision:
+        nonlocal stop_attempts
+        stop_attempts += 1
+        if stop_attempts == 1:
+            return StopDecision.continue_with("Please confirm the safe command output.")
+        return StopDecision.stop()
+
+    hooks = HookRegistry(
+        pre_tool=[PermissionPreToolHook(denied_tools=frozenset({"write_file"}))],
+        post_tool=[OutputFormatPostToolHook()],
+        stop=[require_verification],
+    )
+    model = FakeModel(
+        [
+            ModelResponse(
+                tool_calls=(
+                    ToolCall(
+                        id="c_denied",
+                        name="write_file",
+                        arguments={"path": "a.txt", "content": "x"},
+                        raw_arguments='{"path": "a.txt", "content": "x"}',
+                    ),
+                )
+            ),
+            ModelResponse(
+                tool_calls=(
+                    ToolCall(
+                        id="c_ansi",
+                        name="bash",
+                        arguments={"command": r"printf '\033[32mgreen\033[0m\r\n'"},
+                        raw_arguments=r'{"command": "printf \'\033[32mgreen\033[0m\r\n\'"}',
+                    ),
+                )
+            ),
+            ModelResponse(content="initial summary"),
+            ModelResponse(content="verified final answer"),
+        ]
+    )
+    handler = create_default_tool_handler(workspace=tmp_path, hooks=hooks)
+    agent = BasaltAgent(model=model, tool_handler=handler, system_prompt=None)
+
+    result = agent.run("test hooks")
+
+    assert result.stop_reason == "completed"
+    assert result.steps == 4
+    assert result.content == "verified final answer"
+    assert not (tmp_path / "a.txt").exists()
+    assert "Permission denied" in agent.messages[2]["content"]
+    assert "\x1b" not in agent.messages[4]["content"]
+    assert "\r\n" not in agent.messages[4]["content"]
+    assert "green" in agent.messages[4]["content"]
+    assert agent.messages[6] == {
+        "role": "user",
+        "content": "Please confirm the safe command output.",
+    }
+    assert stop_attempts == 2
+
+
+def test_stop_hook_cannot_bypass_max_steps_guardrail() -> None:
+    """StopHook 即使始终要求继续，也不能绕过 max_steps 硬性停机护栏。"""
+    seen_stop_reasons: list[str] = []
+
+    def always_continue(ctx: StopContext) -> StopDecision:
+        seen_stop_reasons.append(ctx.stop_reason)
+        return StopDecision.continue_with("keep going")
+
+    hooks = HookRegistry(stop=[always_continue])
+    model = FakeModel(
+        [
+            ModelResponse(content="step 1 done"),
+            ModelResponse(content="step 2 done"),
+        ]
+    )
+    agent = BasaltAgent(model=model, hooks=hooks, max_steps=2, system_prompt=None)
+
+    result = agent.run("try stopping")
+
+    assert result.stop_reason == "max_steps"
+    assert result.steps == 2
+    assert result.content == "step 2 done"
+    assert seen_stop_reasons == ["completed", "completed", "max_steps"]
