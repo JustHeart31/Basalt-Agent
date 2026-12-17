@@ -1,7 +1,7 @@
 <div align="center">
   <p><img src="assets/logo.png" width="210" alt="Basalt-agent" /></p>
   <h1>Basalt-Agent</h1>
-  <p><strong>像玄武岩柱一样稳固咬合多种机制，从零演进的 Python AI Agent 工程仓库</strong></p>
+  <p><strong>用 Python 从零构建模块化 AI Agent</strong></p>
   <p>
     <a href="https://github.com/JustHeart31/Basalt-Agent/actions/workflows/ci.yml"><img src="https://github.com/JustHeart31/Basalt-Agent/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%2B-1e3a8a?style=flat-square" alt="Python 3.11+" /></a>
@@ -19,16 +19,16 @@
   </p>
 </div>
 
-**Basalt-Agent**（包名 `basalt_agent`）是一个从零设计、长期维护的个人 AI Agent 仓库。不预先绑定任何重型框架，而是从坚实的工程基岩出发，通过**描述思路 → 明确契约 → 模块实现 → 离线单测**的节奏，将工具调用、记忆系统、规划反思、人工确认与多智能体协作等机制像六方玄武岩柱一样稳健组合在一起。
+**Basalt-Agent**（包名 `basalt_agent`）是一个长期维护的个人 AI Agent 项目，不依赖特定的重型框架。项目按**描述思路 → 明确契约 → 实现模块 → 离线测试**的流程，逐步实现工具调用、记忆、规划与反思、人工确认和多智能体协作等功能。
 
 ![basalt-agent 分层可扩展架构：BasaltAgent 调度模型与记忆层、工具与沙箱层，并持久化状态与运行轨迹](assets/architecture.svg)
 
 ## 设计理念
 
-- **基岩优先（Harness & Guardrails）**：先立住类型边界、步数/预算护栏、状态流转与异常处理，再叠加复杂 Agent 能力。
-- **模块咬合（Protocol First）**：模型适配、工具执行、环境沙箱、记忆系统与控制循环各自解耦，支持按思路自由替换与组合。
-- **离线确定性验证**：每接入一种机制都配套基于 Fake/Stub 的单元测试，不依赖真实 API Key 即可跑通核心回归。
-- **决策可追溯**：每次关键设计取舍沉淀到 [docs/decisions/](docs/decisions/)，确保仓库随时间演进依然清晰可控。
+- **运行约束（Harness & Guardrails）** 先明确类型边界、步数和预算限制、状态流转规则与异常处理方式，再扩展 Agent 能力。
+- **协议优先（Protocol First）** 模型适配、工具执行、环境沙箱、记忆系统与控制循环通过协议解耦，可按需替换与组合。
+- **离线确定性验证** 每接入一种机制都配套基于 Fake/Stub 的单元测试，不依赖真实 API Key 即可跑通核心回归。
+- **决策可追溯** 每次关键设计取舍沉淀到 [docs/decisions/](docs/decisions/)，确保仓库随时间演进依然清晰可控。
 
 ## 快速开始
 
@@ -75,11 +75,11 @@ basalt-agent/
 
 ## 机制演进
 
-仓库目前处于**工程基岩就绪（`v0.1.0`）**阶段，刻意留白核心运行时以便按实际思路逐步搭建：
+**`v0.1.0` 已完成项目初始化和质量检查配置**。下一步将设计核心接口与控制循环。
 
 | 阶段 | 聚焦主题 | 关键产出 | 状态 |
 | --- | --- | --- | --- |
-| 00 | 工程底座与质量门禁 | `src/basalt_agent`、`ruff` + `mypy` + `pytest` + CI | 已完成 |
+| 00 | 项目初始化与质量门禁 | `src/basalt_agent`、`ruff` + `mypy` + `pytest` + CI | 已完成 |
 | 01 | 核心抽象与基础循环 | 待按思路设计（Model / Tool / Loop 契约） | 待启动 |
 | 02+ | 机制扩展与组合 | 记忆、规划/反思、HITL、多智能体、评测集 | 规划中 |
 
