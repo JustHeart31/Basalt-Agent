@@ -1,4 +1,4 @@
-"""BasaltAgent 最简命令行入口。"""
+"""BasaltAgent 命令行入口。"""
 
 import argparse
 import os
@@ -7,7 +7,7 @@ from pathlib import Path
 
 from basalt_agent.agent import BasaltAgent
 from basalt_agent.models.openai_compat import OpenAICompatModel
-from basalt_agent.tools.bash import BashTool
+from basalt_agent.tools import create_default_tool_handler
 
 
 def load_dotenv(path: Path) -> None:
@@ -26,18 +26,24 @@ def load_dotenv(path: Path) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """加载环境配置并启动带 BashTool 的 BasaltAgent。"""
-    parser = argparse.ArgumentParser(description="使用最简 Bash 工具运行 BasaltAgent。")
+    """加载环境配置并启动配置好默认工具集的 BasaltAgent。"""
+    parser = argparse.ArgumentParser(description="使用基础工具集运行 BasaltAgent。")
     parser.add_argument("prompt", nargs="?", help="单次运行的任务指令；留空则进入交互对话模式。")
     parser.add_argument("--max-steps", type=int, default=20, help="单次运行允许的最大模型轮数。")
-    parser.add_argument("--cwd", type=Path, default=None, help="bash 工具执行命令时的工作目录。")
+    parser.add_argument(
+        "--cwd",
+        type=Path,
+        default=None,
+        help="工具执行与文件访问的工作区目录。",
+    )
     args = parser.parse_args(argv)
 
     load_dotenv(Path(".env"))
     model = OpenAICompatModel.from_env()
+    tool_handler = create_default_tool_handler(workspace=args.cwd)
     agent = BasaltAgent(
         model=model,
-        tools=[BashTool(cwd=args.cwd)],
+        tool_handler=tool_handler,
         max_steps=args.max_steps,
     )
 

@@ -1,0 +1,150 @@
+"""ReadFileTool、WriteFileTool 与 EditFileTool 的离线单元测试。"""
+
+from pathlib import Path
+
+import pytest
+
+from basalt_agent import EditFileTool, ReadFileTool, WriteFileTool
+
+
+def test_read_file_reads_lines_range_and_respects_limits(tmp_path: Path) -> None:
+    """应支持全量读取、按行分页、默认行数上限与字符截断。"""
+    target = tmp_path / "sample.txt"
+    target.write_text("line1\nline2\nline3\nline4\n", encoding="utf-8")
+
+    reader = ReadFileTool(workspace=tmp_path)
+    full = reader.execute({"path": "sample.txt"})
+    assert "lines 1-4 of 4" in full
+    assert "1: line1" in full
+    assert "4: line4" in full
+
+    sliced = reader.execute({"path": "sample.txt", "start_line": 2, "end_line": 3})
+    assert "lines 2-3 of 4" in sliced
+    assert "2: line2" in sliced
+    assert "3: line3" in sliced
+    assert "1: line1" not in sliced
+    assert "pass start_line=4 to continue" in sliced
+
+    paged_reader = ReadFileTool(workspace=tmp_path, default_max_lines=2)
+    paged = paged_reader.execute({"path": "sample.txt"})
+    assert "lines 1-2 of 4" in paged
+    assert "2 more lines" in paged
+
+    trunc_reader = ReadFileTool(workspace=tmp_path, max_output_chars=40)
+    truncated = trunc_reader.execute({"path": "sample.txt"})
+    assert "truncated" in truncated
+
+
+def test_read_file_handles_edge_cases_and_invalid_arguments(tmp_path: Path) -> None:
+    """应处理空文件、二进制/非 UTF-8 文件、目录、越界行号与 bool 等非法参数。"""
+    empty_file = tmp_path / "empty.txt"
+    empty_file.write_text("", encoding="utf-8")
+    short_file = tmp_path / "short.txt"
+    short_file.write_text("one\ntwo\n", encoding="utf-8")
+    bin_file = tmp_path / "bin.dat"
+    bin_file.write_bytes(b"\x00\x01\x02")
+    bad_utf8 = tmp_path / "bad.txt"
+    bad_utf8.write_bytes(b"\xff\xfe")
+    subdir = tmp_path / "dir"
+    subdir.mkdir()
+
+    reader = ReadFileTool(workspace=tmp_path)
+    assert reader.execute({"path": "empty.txt"}) == "(empty file)"
+    assert reader.execute({"path": "empty.txt", "start_line": 2}) == "(empty file)"
+    assert "binary file" in reader.execute({"path": "bin.dat"})
+    assert "not valid UTF-8" in reader.execute({"path": "bad.txt"})
+    assert "is a directory" in reader.execute({"path": "dir"})
+    assert "file not found" in reader.execute({"path": "missing.txt"})
+    assert "exceeds total lines" in reader.execute({"path": "short.txt", "start_line": 5})
+
+    # 校验 start_line / end_line 非法输入（包含 bool）
+    assert "positive integer" in reader.execute({"path": "empty.txt", "start_line": True})
+    assert "positive integer" in reader.execute({"path": "empty.txt", "end_line": False})
+    assert "positive integer" in reader.execute({"path": "empty.txt", "start_line": 0})
+    assert "greater than or equal to" in reader.execute(
+        {"path": "empty.txt", "start_line": 3, "end_line": 2}
+    )
+
+    with pytest.raises(ValueError, match="max_output_chars"):
+        ReadFileTool(max_output_chars=0)
+    with pytest.raises(ValueError, match="default_max_lines"):
+        ReadFileTool(default_max_lines=0)
+
+
+def test_write_file_creates_parents_overwrites_and_validates(tmp_path: Path) -> None:
+    """WriteFileTool 应自动创建父目录、支持覆写与空内容，并拦截目录目标与非法参数。"""
+    writer = WriteFileTool(workspace=tmp_path)
+
+    res1 = writer.execute({"path": "nested/dir/a.txt", "content": "first\nsecond"})
+    assert "Wrote 12 chars (2 lines)" in res1
+    assert (tmp_path / "nested/dir/a.txt").read_text(encoding="utf-8") == "first\nsecond"
+
+    res2 = writer.execute({"path": "nested/dir/a.txt", "content": ""})
+    assert "Wrote 0 chars (0 lines)" in res2
+    assert (tmp_path / "nested/dir/a.txt").read_text(encoding="utf-8") == ""
+
+    (tmp_path / "folder").mkdir()
+    assert "is a directory" in writer.execute({"path": "folder", "content": "x"})
+    assert "'content' must be a string" in writer.execute({"path": "a.txt", "content": 123})
+    assert "'path' must be a non-empty string" in writer.execute({"path": " ", "content": "x"})
+
+
+def test_edit_file_replaces_uniquely_and_handles_ambiguity(tmp_path: Path) -> None:
+    """EditFileTool 应拦截零匹配与歧义匹配，支持 replace_all 与参数校验。"""
+    target = tmp_path / "code.py"
+    target.write_text("x = 1\ny = x + 1\nz = x + 2\n", encoding="utf-8")
+
+    editor = EditFileTool(workspace=tmp_path)
+
+    assert "not found" in editor.execute(
+        {"path": "code.py", "old_text": "not_here", "new_text": "ok"}
+    )
+    assert "matched 3 times" in editor.execute(
+        {"path": "code.py", "old_text": "x", "new_text": "val"}
+    )
+
+    unique_res = editor.execute(
+        {"path": "code.py", "old_text": "y = x + 1", "new_text": "y = x + 9"}
+    )
+    assert "Replaced 1 occurrence(s)" in unique_res
+    assert "y = x + 9" in target.read_text(encoding="utf-8")
+
+    all_res = editor.execute(
+        {"path": "code.py", "old_text": "x", "new_text": "v", "replace_all": True}
+    )
+    assert "Replaced 3 occurrence(s)" in all_res
+    assert target.read_text(encoding="utf-8") == "v = 1\ny = v + 9\nz = v + 2\n"
+
+    assert "'old_text' must be a non-empty string" in editor.execute(
+        {"path": "code.py", "old_text": "", "new_text": "a"}
+    )
+    assert "'new_text' must be a string" in editor.execute(
+        {"path": "code.py", "old_text": "v", "new_text": None}
+    )
+    assert "'replace_all' must be a boolean" in editor.execute(
+        {"path": "code.py", "old_text": "v", "new_text": "w", "replace_all": "yes"}
+    )
+
+
+def test_file_tools_enforce_workspace_boundary(tmp_path: Path) -> None:
+    """配置 workspace 时，三件套均应拦截相对路径逃逸与外部绝对路径。"""
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    outside = tmp_path / "secret.txt"
+    outside.write_text("secret", encoding="utf-8")
+
+    reader = ReadFileTool(workspace=workspace)
+    writer = WriteFileTool(workspace=workspace)
+    editor = EditFileTool(workspace=workspace)
+
+    for tool, extra_args in (
+        (reader, {}),
+        (writer, {"content": "hack"}),
+        (editor, {"old_text": "secret", "new_text": "hack"}),
+    ):
+        rel_escape = tool.execute({"path": "../secret.txt", **extra_args})
+        abs_escape = tool.execute({"path": str(outside), **extra_args})
+        assert "escapes workspace" in rel_escape
+        assert "escapes workspace" in abs_escape
+
+    assert outside.read_text(encoding="utf-8") == "secret"

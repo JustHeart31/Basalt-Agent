@@ -3,7 +3,14 @@
 from basalt_agent.agent import DEFAULT_SYSTEM_PROMPT, BasaltAgent
 from basalt_agent.models import ModelError, OpenAICompatModel
 from basalt_agent.protocols import Model, Tool
-from basalt_agent.tools import BashTool
+from basalt_agent.tools import (
+    BashTool,
+    EditFileTool,
+    ReadFileTool,
+    ToolHandler,
+    WriteFileTool,
+    create_default_tool_handler,
+)
 from basalt_agent.types import AgentResult, Message, ModelResponse, StopReason, ToolCall, ToolSchema
 
 __all__ = [
@@ -11,16 +18,21 @@ __all__ = [
     "AgentResult",
     "BasaltAgent",
     "BashTool",
+    "EditFileTool",
     "Message",
     "Model",
     "ModelError",
     "ModelResponse",
     "OpenAICompatModel",
+    "ReadFileTool",
     "StopReason",
     "Tool",
     "ToolCall",
+    "ToolHandler",
     "ToolSchema",
+    "WriteFileTool",
     "__version__",
+    "create_default_tool_handler",
 ]
 
 __version__ = "0.1.0"

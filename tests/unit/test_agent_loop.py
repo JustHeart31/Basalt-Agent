@@ -6,7 +6,14 @@ from typing import Any
 
 import pytest
 
-from basalt_agent import BasaltAgent, BashTool, ModelResponse, ToolCall, ToolSchema
+from basalt_agent import (
+    BasaltAgent,
+    BashTool,
+    ModelResponse,
+    ToolCall,
+    ToolSchema,
+    create_default_tool_handler,
+)
 from basalt_agent.types import Message
 
 
@@ -208,3 +215,57 @@ def test_enforces_max_steps_guardrail_and_validates_config() -> None:
 
     with pytest.raises(ValueError, match="Duplicate tool name"):
         BasaltAgent(model=model, tools=[BashTool(), BashTool()])
+
+
+def test_default_tool_handler_file_workflow_in_agent_loop(tmp_path: Path) -> None:
+    """通过 create_default_tool_handler 在主循环中完成 write -> edit -> read 闭环。"""
+    model = FakeModel(
+        [
+            ModelResponse(
+                tool_calls=(
+                    ToolCall(
+                        id="c_write",
+                        name="write_file",
+                        arguments={"path": "notes/todo.txt", "content": "alpha\nbeta\n"},
+                        raw_arguments='{"path": "notes/todo.txt", "content": "alpha\\nbeta\\n"}',
+                    ),
+                )
+            ),
+            ModelResponse(
+                tool_calls=(
+                    ToolCall(
+                        id="c_edit",
+                        name="edit_file",
+                        arguments={
+                            "path": "notes/todo.txt",
+                            "old_text": "beta",
+                            "new_text": "gamma",
+                        },
+                        raw_arguments='{"path": "notes/todo.txt", "old_text": "beta", "new_text": "gamma"}',
+                    ),
+                )
+            ),
+            ModelResponse(
+                tool_calls=(
+                    ToolCall(
+                        id="c_read",
+                        name="read_file",
+                        arguments={"path": "notes/todo.txt"},
+                        raw_arguments='{"path": "notes/todo.txt"}',
+                    ),
+                )
+            ),
+            ModelResponse(content="updated file verified"),
+        ]
+    )
+    handler = create_default_tool_handler(workspace=tmp_path)
+    agent = BasaltAgent(model=model, tool_handler=handler, system_prompt=None)
+
+    result = agent.run("create, edit, and verify todo.txt")
+
+    assert result.stop_reason == "completed"
+    assert result.steps == 4
+    assert result.content == "updated file verified"
+    assert [t.name for t in model.calls[0][1]] == ["bash", "read_file", "write_file", "edit_file"]
+    assert "2: gamma" in agent.messages[-2]["content"]
+    assert (tmp_path / "notes/todo.txt").read_text(encoding="utf-8") == "alpha\ngamma\n"
