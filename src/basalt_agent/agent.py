@@ -9,8 +9,8 @@ from basalt_agent.types import AgentResult, Message
 
 DEFAULT_SYSTEM_PROMPT = (
     "You are Basalt, a concise and reliable assistant. "
-    "Use the available tools (such as read_file, write_file, edit_file, and bash) "
-    "when you need to inspect or modify files or run commands, "
+    "Use the available tools (such as read_file, write_file, edit_file, bash, and todo_write) "
+    "when you need to inspect or modify files, run commands, or track multi-step tasks, "
     "and answer directly once no more tool calls are needed."
 )
 

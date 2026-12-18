@@ -15,6 +15,8 @@ from basalt_agent import (
     PermissionPreToolHook,
     StopContext,
     StopDecision,
+    TodoStopHook,
+    TodoStore,
     ToolCall,
     ToolSchema,
     create_default_tool_handler,
@@ -271,7 +273,13 @@ def test_default_tool_handler_file_workflow_in_agent_loop(tmp_path: Path) -> Non
     assert result.stop_reason == "completed"
     assert result.steps == 4
     assert result.content == "updated file verified"
-    assert [t.name for t in model.calls[0][1]] == ["bash", "read_file", "write_file", "edit_file"]
+    assert [t.name for t in model.calls[0][1]] == [
+        "bash",
+        "read_file",
+        "write_file",
+        "edit_file",
+        "todo_write",
+    ]
     assert "2: gamma" in agent.messages[-2]["content"]
     assert (tmp_path / "notes/todo.txt").read_text(encoding="utf-8") == "alpha\ngamma\n"
 
@@ -361,3 +369,67 @@ def test_stop_hook_cannot_bypass_max_steps_guardrail() -> None:
     assert result.steps == 2
     assert result.content == "step 2 done"
     assert seen_stop_reasons == ["completed", "completed", "max_steps"]
+
+
+def test_todo_write_and_todo_stop_hook_enforce_task_completion(tmp_path: Path) -> None:
+    """TodoWriteTool 与 TodoStopHook 联动应在存在未完成任务时打回模型，直到全部完成。"""
+    store = TodoStore()
+    hooks = HookRegistry(stop=[TodoStopHook(store)])
+    handler = create_default_tool_handler(workspace=tmp_path, hooks=hooks, todo_store=store)
+
+    model = FakeModel(
+        [
+            ModelResponse(
+                tool_calls=(
+                    ToolCall(
+                        id="t1",
+                        name="todo_write",
+                        arguments={
+                            "todos": [
+                                {"id": "1", "content": "create file", "status": "completed"},
+                                {"id": "2", "content": "verify output", "status": "in_progress"},
+                            ]
+                        },
+                        raw_arguments=(
+                            '{"todos": [{"id": "1", "content": "create file", "status": "completed"}, '
+                            '{"id": "2", "content": "verify output", "status": "in_progress"}]}'
+                        ),
+                    ),
+                )
+            ),
+            # 尝试提前结束，应被 TodoStopHook 打回
+            ModelResponse(content="I am done early."),
+            # 根据反馈将所有任务标为 completed
+            ModelResponse(
+                tool_calls=(
+                    ToolCall(
+                        id="t2",
+                        name="todo_write",
+                        arguments={
+                            "todos": [
+                                {"id": "1", "content": "create file", "status": "completed"},
+                                {"id": "2", "content": "verify output", "status": "completed"},
+                            ]
+                        },
+                        raw_arguments=(
+                            '{"todos": [{"id": "1", "content": "create file", "status": "completed"}, '
+                            '{"id": "2", "content": "verify output", "status": "completed"}]}'
+                        ),
+                    ),
+                )
+            ),
+            ModelResponse(content="All tasks completed."),
+        ]
+    )
+    agent = BasaltAgent(model=model, tool_handler=handler, system_prompt=None)
+
+    result = agent.run("finish two tasks")
+
+    assert result.stop_reason == "completed"
+    assert result.steps == 4
+    assert result.content == "All tasks completed."
+    assert store.is_all_completed()
+    assert "Todos (1/2 completed):" in agent.messages[2]["content"]
+    assert "unfinished todo items" in agent.messages[4]["content"]
+    assert "2: verify output" in agent.messages[4]["content"]
+    assert "Todos (2/2 completed):" in agent.messages[6]["content"]

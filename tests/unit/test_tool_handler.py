@@ -111,7 +111,7 @@ def test_create_default_tool_handler_registers_core_tools(tmp_path: Path) -> Non
     """默认工厂应注册 bash 与文件操作三件套并绑定工作区。"""
     handler = create_default_tool_handler(workspace=tmp_path)
 
-    assert handler.names == ("bash", "read_file", "write_file", "edit_file")
+    assert handler.names == ("bash", "read_file", "write_file", "edit_file", "todo_write")
     out = handler.handle(
         ToolCall(
             id="w1",

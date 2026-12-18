@@ -17,6 +17,7 @@ from basalt_agent.hooks import (
 )
 from basalt_agent.models import ModelError, OpenAICompatModel
 from basalt_agent.protocols import Model, Tool
+from basalt_agent.todo import TodoItem, TodoStatus, TodoStopHook, TodoStore, TodoWriteTool
 from basalt_agent.tools import (
     BashTool,
     EditFileTool,
@@ -52,6 +53,11 @@ __all__ = [
     "StopDecision",
     "StopHook",
     "StopReason",
+    "TodoItem",
+    "TodoStatus",
+    "TodoStopHook",
+    "TodoStore",
+    "TodoWriteTool",
     "Tool",
     "ToolCall",
     "ToolHandler",

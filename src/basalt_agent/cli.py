@@ -12,6 +12,7 @@ from basalt_agent.hooks import (
     PermissionPreToolHook,
 )
 from basalt_agent.models.openai_compat import OpenAICompatModel
+from basalt_agent.todo import TodoStopHook, TodoStore
 from basalt_agent.tools import create_default_tool_handler
 
 
@@ -45,11 +46,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     load_dotenv(Path(".env"))
     model = OpenAICompatModel.from_env()
+    todo_store = TodoStore()
     hooks = HookRegistry(
         pre_tool=[PermissionPreToolHook()],
         post_tool=[OutputFormatPostToolHook()],
+        stop=[TodoStopHook(todo_store)],
     )
-    tool_handler = create_default_tool_handler(workspace=args.cwd, hooks=hooks)
+    tool_handler = create_default_tool_handler(
+        workspace=args.cwd,
+        hooks=hooks,
+        todo_store=todo_store,
+    )
     agent = BasaltAgent(
         model=model,
         tool_handler=tool_handler,
