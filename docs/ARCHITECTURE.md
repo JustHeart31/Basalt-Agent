@@ -18,7 +18,8 @@
 - `src/basalt_agent/types.py`：核心数据结构（`Message`、`ToolSchema`、`ToolCall`、`TokenUsage`、`ModelResponse`、`AgentResult`）
 - `src/basalt_agent/protocols.py`：抽象接口契约（`Model`、`Tool`）
 - `src/basalt_agent/events.py`：运行期结构化事件契约（`AgentEvent`、`EventHandler` 及各类步骤/模型/工具/停止事件）
-- `src/basalt_agent/agent.py`：基于全局 `messages`、`ToolHandler`、`HookRegistry` 与事件发射的主控循环（`BasaltAgent`）
+- `src/basalt_agent/context.py`：上下文统筹骨架（`ContextManager`、`ContextStats`、`ContextTransform`、`estimate_messages_tokens`），隔离原始对话账本与模型输入视图
+- `src/basalt_agent/agent.py`：基于 `ContextManager`、`ToolHandler`、`HookRegistry` 与事件发射的主控循环（`BasaltAgent`）
 - `src/basalt_agent/hooks.py`：生命周期 Hook 协议、调度器（`HookRegistry`）与内置检查器（`PermissionPreToolHook`、`OutputFormatPostToolHook`）
 - `src/basalt_agent/skills.py`：渐进式技能索引、按需加载器与 Slash Command 解析（`SkillLoader`、`SkillMetadata`、`LoadSkillTool`、`resolve_skill_slash_command`）
 - `src/basalt_agent/todo.py`：内存任务清单组件（`TodoStore`、`TodoWriteTool`、`TodoStopHook`）

@@ -3,6 +3,7 @@
 import time
 from collections.abc import Sequence
 
+from basalt_agent.context import ContextManager
 from basalt_agent.events import (
     AgentEvent,
     EventHandler,
@@ -51,6 +52,7 @@ class BasaltAgent:
         hooks: HookRegistry | None = None,
         skill_loader: SkillLoader | None = None,
         event_handler: EventHandler | None = None,
+        context_manager: ContextManager | None = None,
         system_prompt: str | None = DEFAULT_SYSTEM_PROMPT,
         messages: list[Message] | None = None,
         max_steps: int | None = DEFAULT_MAX_STEPS,
@@ -66,6 +68,8 @@ class BasaltAgent:
             and tool_handler.hooks is not hooks
         ):
             raise ValueError("Cannot specify hooks on both 'tool_handler' and 'BasaltAgent'")
+        if context_manager is not None and messages is not None:
+            raise ValueError("Cannot specify both 'messages' and 'context_manager'")
 
         self.model = model
         self.max_steps = max_steps
@@ -76,31 +80,40 @@ class BasaltAgent:
         self.skill_loader = skill_loader
         self.event_handler = event_handler
 
-        # 支持直接复用外部传入的全局 messages，或在初始化时拼装 system_prompt 与技能索引
-        if messages is not None:
-            self.messages = messages
+        # 支持直接注入外部 ContextManager，或复用外部 messages / 按配置拼装初始系统提示词
+        if context_manager is not None:
+            self.context_manager = context_manager
         else:
-            prompt_parts: list[str] = []
-            if system_prompt:
-                prompt_parts.append(system_prompt)
-            if skill_loader is not None:
-                skills_section = skill_loader.render_prompt_section()
-                if skills_section:
-                    prompt_parts.append(skills_section)
-            if prompt_parts:
-                self.messages = [{"role": "system", "content": "\n\n".join(prompt_parts)}]
-            else:
-                self.messages = []
+            combined_prompt: str | None = None
+            if messages is None:
+                prompt_parts: list[str] = []
+                if system_prompt:
+                    prompt_parts.append(system_prompt)
+                if skill_loader is not None:
+                    skills_section = skill_loader.render_prompt_section()
+                    if skills_section:
+                        prompt_parts.append(skills_section)
+                if prompt_parts:
+                    combined_prompt = "\n\n".join(prompt_parts)
+            self.context_manager = ContextManager(
+                system_prompt=combined_prompt,
+                messages=messages,
+            )
+
+    @property
+    def messages(self) -> list[Message]:
+        """返回完整对话历史列表（透传自 ContextManager，保持向后兼容）。"""
+        return self.context_manager.messages
 
     def run(self, prompt: str, *, on_event: EventHandler | None = None) -> AgentResult:
-        """将用户输入追加到全局 `self.messages`，循环执行直至满足hook停止条件。"""
+        """将用户输入追加到上下文账本，循环执行直至满足停止条件。"""
         active_handler = on_event if on_event is not None else self.event_handler
 
         def emit(event: AgentEvent) -> None:
             if active_handler is not None:
                 active_handler(event)
 
-        self.messages.append({"role": "user", "content": prompt})
+        self.context_manager.add_user(prompt)
         emit(RunStartedEvent(prompt=prompt))
 
         run_start = time.perf_counter()
@@ -117,7 +130,7 @@ class BasaltAgent:
                             content=last_content,
                             steps=steps,
                             stop_reason="max_steps",
-                            messages=tuple(self.messages),
+                            messages=tuple(self.context_manager.messages),
                         )
                     )
                 result = AgentResult(
@@ -125,7 +138,7 @@ class BasaltAgent:
                     steps=steps,
                     stop_reason="max_steps",
                     tool_call_count=tool_call_count,
-                    messages=self.messages,
+                    messages=self.context_manager.messages,
                     elapsed_seconds=time.perf_counter() - run_start,
                     thinking_seconds=thinking_seconds,
                     usage=total_usage,
@@ -137,7 +150,8 @@ class BasaltAgent:
             emit(StepStartedEvent(step=steps, max_steps=self.max_steps))
             emit(ModelCallStartedEvent(step=steps))
             model_start = time.perf_counter()
-            response = self.model.generate(self.messages, tools=self.tool_handler.schemas)
+            model_messages = self.context_manager.build_messages()
+            response = self.model.generate(model_messages, tools=self.tool_handler.schemas)
             tool_call_count += len(response.tool_calls)
             model_elapsed = (
                 response.elapsed_seconds
@@ -145,6 +159,7 @@ class BasaltAgent:
                 else (time.perf_counter() - model_start)
             )
             thinking_seconds += model_elapsed
+            self.context_manager.record_usage(response.usage)
             if response.usage is not None:
                 total_usage = (
                     response.usage if total_usage is None else total_usage.add(response.usage)
@@ -156,7 +171,7 @@ class BasaltAgent:
                     elapsed_seconds=model_elapsed,
                 )
             )
-            self.messages.append(response.to_assistant_message())
+            self.context_manager.add_assistant(response)
             last_content = response.content or ""
 
             # 终止条件：LLM 不再发起工具调用，并经由 StopHook 确认允许停止
@@ -167,20 +182,20 @@ class BasaltAgent:
                             content=last_content,
                             steps=steps,
                             stop_reason="completed",
-                            messages=tuple(self.messages),
+                            messages=tuple(self.context_manager.messages),
                         )
                     )
                     if not stop_decision.allow_stop:
                         feedback = stop_decision.feedback or ""
                         emit(StopHookContinuedEvent(step=steps, feedback=feedback))
-                        self.messages.append({"role": "user", "content": feedback})
+                        self.context_manager.add_user(feedback)
                         continue
                 result = AgentResult(
                     content=last_content,
                     steps=steps,
                     stop_reason="completed",
                     tool_call_count=tool_call_count,
-                    messages=self.messages,
+                    messages=self.context_manager.messages,
                     elapsed_seconds=time.perf_counter() - run_start,
                     thinking_seconds=thinking_seconds,
                     usage=total_usage,
@@ -202,10 +217,4 @@ class BasaltAgent:
                         is_error=is_error,
                     )
                 )
-                self.messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": call.id,
-                        "content": output,
-                    }
-                )
+                self.context_manager.add_tool(call.id, output)

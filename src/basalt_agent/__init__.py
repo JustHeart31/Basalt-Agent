@@ -3,6 +3,12 @@
 __version__ = "0.1.0"
 
 from basalt_agent.agent import DEFAULT_MAX_STEPS, DEFAULT_SYSTEM_PROMPT, BasaltAgent
+from basalt_agent.context import (
+    ContextManager,
+    ContextStats,
+    ContextTransform,
+    estimate_messages_tokens,
+)
 from basalt_agent.display import ColorMode, DisplayConfig, TerminalDisplay
 from basalt_agent.events import (
     AgentEvent,
@@ -67,6 +73,9 @@ __all__ = [
     "BasaltAgent",
     "BashTool",
     "ColorMode",
+    "ContextManager",
+    "ContextStats",
+    "ContextTransform",
     "DisplayConfig",
     "EditFileTool",
     "EventHandler",
@@ -116,5 +125,6 @@ __all__ = [
     "WriteFileTool",
     "__version__",
     "create_default_tool_handler",
+    "estimate_messages_tokens",
     "resolve_skill_slash_command",
 ]

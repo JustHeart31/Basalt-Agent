@@ -10,6 +10,8 @@ from basalt_agent import (
     AgentEvent,
     BasaltAgent,
     BashTool,
+    ContextManager,
+    ContextStats,
     HookRegistry,
     ModelCallCompletedEvent,
     ModelCallStartedEvent,
@@ -656,3 +658,38 @@ def test_emits_run_completed_event_on_max_steps() -> None:
     assert result.usage == TokenUsage(10, 5, 15)
     assert isinstance(events[-1], RunCompletedEvent)
     assert events[-1].result == result
+
+
+def test_agent_uses_context_manager_pipeline_and_records_usage() -> None:
+    """BasaltAgent 应将加工后的消息视图传给模型，同时保留原始历史并同步 usage。"""
+
+    def inject_runtime_note(messages: list[Message], stats: ContextStats) -> list[Message]:
+        return [*messages, {"role": "system", "content": f"budget_ratio={stats.usage_ratio}"}]
+
+    ctx = ContextManager(
+        system_prompt="base sys",
+        transforms=[inject_runtime_note],
+        token_budget=100,
+    )
+    model = FakeModel(
+        [
+            ModelResponse(
+                content="checked",
+                usage=TokenUsage(prompt_tokens=42, completion_tokens=8, total_tokens=50),
+            )
+        ]
+    )
+    agent = BasaltAgent(model=model, context_manager=ctx)
+
+    result = agent.run("hello")
+
+    assert result.content == "checked"
+    # 模型收到了经由 transform 加工后的尾部系统提示
+    assert model.calls[0][0][-1]["content"].startswith("budget_ratio=")
+    # 原始历史账本未被 transform 污染
+    assert [m["role"] for m in agent.messages] == ["system", "user", "assistant"]
+    assert ctx.stats().last_prompt_tokens == 42
+    assert ctx.stats().usage_ratio == pytest.approx(0.42)
+
+    with pytest.raises(ValueError, match="Cannot specify both 'messages' and 'context_manager'"):
+        BasaltAgent(model=model, messages=[], context_manager=ctx)
