@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 from basalt_agent.hooks import HookRegistry, StopContext
 from basalt_agent.protocols import Model, Tool
+from basalt_agent.skills import SkillLoader
 from basalt_agent.tools.handler import ToolHandler
 from basalt_agent.types import AgentResult, Message
 
@@ -29,6 +30,7 @@ class BasaltAgent:
         *,
         tool_handler: ToolHandler | None = None,
         hooks: HookRegistry | None = None,
+        skill_loader: SkillLoader | None = None,
         system_prompt: str | None = DEFAULT_SYSTEM_PROMPT,
         messages: list[Message] | None = None,
         max_steps: int | None = 20,
@@ -51,14 +53,23 @@ class BasaltAgent:
             tool_handler if tool_handler is not None else ToolHandler(tools, hooks=hooks)
         )
         self.hooks = hooks if hooks is not None else self.tool_handler.hooks
+        self.skill_loader = skill_loader
 
-        # 支持直接复用外部传入的全局 messages，或在初始化时创建新的对话列表
+        # 支持直接复用外部传入的全局 messages，或在初始化时拼装 system_prompt 与技能索引
         if messages is not None:
             self.messages = messages
-        elif system_prompt:
-            self.messages = [{"role": "system", "content": system_prompt}]
         else:
-            self.messages = []
+            prompt_parts: list[str] = []
+            if system_prompt:
+                prompt_parts.append(system_prompt)
+            if skill_loader is not None:
+                skills_section = skill_loader.render_prompt_section()
+                if skills_section:
+                    prompt_parts.append(skills_section)
+            if prompt_parts:
+                self.messages = [{"role": "system", "content": "\n\n".join(prompt_parts)}]
+            else:
+                self.messages = []
 
     def run(self, prompt: str) -> AgentResult:
         """将用户输入追加到全局 `self.messages`，循环执行直至满足hook停止条件。"""

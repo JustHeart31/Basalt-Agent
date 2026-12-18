@@ -13,6 +13,7 @@ from basalt_agent import (
     ModelResponse,
     OutputFormatPostToolHook,
     PermissionPreToolHook,
+    SkillLoader,
     StopContext,
     StopDecision,
     TodoStopHook,
@@ -20,6 +21,7 @@ from basalt_agent import (
     ToolCall,
     ToolSchema,
     create_default_tool_handler,
+    resolve_skill_slash_command,
 )
 from basalt_agent.types import Message
 
@@ -433,3 +435,87 @@ def test_todo_write_and_todo_stop_hook_enforce_task_completion(tmp_path: Path) -
     assert "unfinished todo items" in agent.messages[4]["content"]
     assert "2: verify output" in agent.messages[4]["content"]
     assert "Todos (2/2 completed):" in agent.messages[6]["content"]
+
+
+def test_progressive_skill_loading_in_agent_loop(tmp_path: Path) -> None:
+    """System Prompt 仅暴露技能元数据，模型按需通过 load_skill 读取工作区外技能正文。"""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    skills_dir = tmp_path / "external_skills"
+    skills_dir.mkdir()
+    skill_file = skills_dir / "release-check" / "SKILL.md"
+    skill_file.parent.mkdir()
+    skill_file.write_text(
+        "---\n"
+        "id: release-check\n"
+        "description: 发布前检查清单\n"
+        "---\n"
+        "STEP_1: RUN_CHECK_SCRIPT\n"
+        "STEP_2: VERIFY_CLEAN_DIFF\n",
+        encoding="utf-8",
+    )
+
+    loader = SkillLoader(directories=[skills_dir])
+    handler = create_default_tool_handler(workspace=workspace, skill_loader=loader)
+    model = FakeModel(
+        [
+            ModelResponse(
+                tool_calls=(
+                    ToolCall(
+                        id="s1",
+                        name="load_skill",
+                        arguments={"skill_id": "release-check"},
+                        raw_arguments='{"skill_id": "release-check"}',
+                    ),
+                )
+            ),
+            ModelResponse(content="Followed STEP_1 and STEP_2."),
+        ]
+    )
+    agent = BasaltAgent(model=model, tool_handler=handler, skill_loader=loader)
+
+    result = agent.run("prepare release")
+
+    assert result.stop_reason == "completed"
+    assert result.steps == 2
+    assert result.content == "Followed STEP_1 and STEP_2."
+
+    # 第一轮传给模型的 system 消息只含元数据索引，不包含正文细节
+    first_system_msg = model.calls[0][0][0]["content"]
+    assert "release-check" in first_system_msg
+    assert "发布前检查清单" in first_system_msg
+    assert str(skill_file.resolve()) in first_system_msg
+    assert "STEP_1: RUN_CHECK_SCRIPT" not in first_system_msg
+    assert "load_skill" in [t.name for t in model.calls[0][1]]
+
+    # 调 load_skill 后，第二轮历史中已包含完整技能正文
+    assert "STEP_1: RUN_CHECK_SCRIPT" in agent.messages[3]["content"]
+    assert "STEP_2: VERIFY_CLEAN_DIFF" in agent.messages[3]["content"]
+
+
+def test_slash_skill_command_expands_into_single_turn_agent_run(tmp_path: Path) -> None:
+    """/skills 不消耗模型调用，/<skill_id> 直接展开正文并在 1 步内送达模型。"""
+    skills_dir = tmp_path / "skills"
+    skills_dir.mkdir()
+    (skills_dir / "lint-check.md").write_text(
+        "---\nid: lint-check\ndescription: 检查代码风格\n---\nRUN_RUFF_AND_MYPY\n",
+        encoding="utf-8",
+    )
+    loader = SkillLoader(directories=[skills_dir])
+    model = FakeModel([ModelResponse(content="Checked with RUN_RUFF_AND_MYPY.")])
+    agent = BasaltAgent(model=model, skill_loader=loader)
+
+    # /skills 仅本地响应，不调用模型
+    list_res = resolve_skill_slash_command("/skills", loader)
+    assert list_res.action == "local_reply"
+    assert model.calls == []
+
+    # /<skill_id> 直接展开正文送入模型，无需再多跑一轮 load_skill 工具调用
+    run_res = resolve_skill_slash_command("/lint-check check src/", loader)
+    assert run_res.action == "run_prompt"
+    result = agent.run(run_res.text)
+
+    assert result.steps == 1
+    assert result.stop_reason == "completed"
+    assert "RUN_RUFF_AND_MYPY" in model.calls[0][0][-1]["content"]
+    assert "check src/" in model.calls[0][0][-1]["content"]

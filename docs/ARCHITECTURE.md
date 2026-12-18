@@ -19,10 +19,11 @@
 - `src/basalt_agent/protocols.py`：抽象接口契约（`Model`、`Tool`）
 - `src/basalt_agent/agent.py`：基于全局 `messages`、`ToolHandler` 与 `HookRegistry` 的主控循环（`BasaltAgent`）
 - `src/basalt_agent/hooks.py`：生命周期 Hook 协议、调度器（`HookRegistry`）与内置检查器（`PermissionPreToolHook`、`OutputFormatPostToolHook`）
+- `src/basalt_agent/skills.py`：渐进式技能索引、按需加载器与 Slash Command 解析（`SkillLoader`、`SkillMetadata`、`LoadSkillTool`、`resolve_skill_slash_command`）
 - `src/basalt_agent/todo.py`：内存任务清单组件（`TodoStore`、`TodoWriteTool`、`TodoStopHook`）
 - `src/basalt_agent/models/`：LLM 调用适配器（目前为零第三方依赖的 `OpenAICompatModel`）
-- `src/basalt_agent/tools/`：工具调度层（`ToolHandler`、`create_default_tool_handler`）与基础工具实现（`BashTool`、`ReadFileTool`、`WriteFileTool`、`EditFileTool`、`TodoWriteTool`）
-- `src/basalt_agent/cli.py`：命令行入口与 `.env` 加载
+- `src/basalt_agent/tools/`：工具调度层（`ToolHandler`、`create_default_tool_handler`）与基础工具实现（`BashTool`、`ReadFileTool`、`WriteFileTool`、`EditFileTool`、`TodoWriteTool`、`LoadSkillTool`）
+- `src/basalt_agent/cli.py`：命令行入口、`.env` 加载与 `/skills` 交互命令分发
 
 ## 后续模块演进方向（按需逐步建立）
 
