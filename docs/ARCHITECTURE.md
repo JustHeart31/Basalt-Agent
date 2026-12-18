@@ -18,8 +18,8 @@
 - `src/basalt_agent/types.py`：核心数据结构（`Message`、`ToolSchema`、`ToolCall`、`TokenUsage`、`ModelResponse`、`AgentResult`）
 - `src/basalt_agent/protocols.py`：抽象接口契约（`Model`、`Tool`）
 - `src/basalt_agent/events.py`：运行期结构化事件契约（`AgentEvent`、`EventHandler` 及各类步骤/模型/工具/停止事件）
-- `src/basalt_agent/context.py`：上下文统筹骨架（`ContextManager`、`ContextStats`、`ContextTransform`、`ContextPreparer`、`estimate_message_tokens`、`estimate_messages_chars`、`estimate_messages_tokens`），隔离活跃上下文推进与视图编译
-- `src/basalt_agent/compaction.py`：四步渐进式上下文压缩引擎（`CompactionConfig`、`ContextCompactor`、`apply_tool_result_budget`、`snip_compact`、`micro_compact`、`compact_history`）
+- `src/basalt_agent/context.py`：上下文统筹骨架（`ContextManager`、`ContextStats`、`ContextTransform`、`ContextPreparer`、`estimate_message_tokens`、`estimate_messages_chars`、`estimate_messages_tokens`），管理对话账本、P0 `pinned_constraints` 与模型视图编译
+- `src/basalt_agent/compaction.py`：四步渐进式上下文压缩引擎（`CompactionConfig`、`ContextCompactor`、`apply_tool_result_budget`、`snip_compact`、`micro_compact`、`compact_history`），内置优先级保护与多次压缩约束防漂移机制
 - `src/basalt_agent/memory/`：短期上下文压缩与轨迹效率指标体系
   - `threshold.py`：软/硬双阈值压缩变换器（`ThresholdCompactionTransform`、`ThresholdCompactionConfig`、`ExtractiveSummarizer`、`ModelSummarizer`）
   - `clm.py`：论文 Context Language Models（CLM）上下文即文件双向同步管理器（`CLMContextManager`、`CLMConfig`、`sanitize_openai_messages`）

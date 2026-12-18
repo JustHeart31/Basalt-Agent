@@ -75,9 +75,15 @@ def test_compaction_config_validation() -> None:
     assert defaults.micro_min_result_chars == 120
     assert defaults.micro_target_ratio == pytest.approx(0.8)
     assert defaults.summary_max_input_chars == 100_000
+    assert defaults.max_preserved_directives == 20
+    assert defaults.max_directive_chars == 300
 
     with pytest.raises(ValueError, match="tool_result_max_chars"):
         CompactionConfig(tool_result_max_chars=0)
+    with pytest.raises(ValueError, match="max_preserved_directives"):
+        CompactionConfig(max_preserved_directives=0)
+    with pytest.raises(ValueError, match="max_directive_chars"):
+        CompactionConfig(max_directive_chars=0)
     with pytest.raises(ValueError, match="snip_target_messages"):
         CompactionConfig(snip_trigger_messages=50, snip_target_messages=4, snip_keep_head=3)
     with pytest.raises(ValueError, match="snip_trigger_messages"):
@@ -371,3 +377,107 @@ def test_context_compactor_orchestrates_four_steps(tmp_path: Path) -> None:
     assert messages[0] == {"role": "system", "content": "sys"}
     assert "[Compacted]" in messages[1]["content"]
     assert "## Current User Request\nfinal target" in messages[1]["content"]
+
+
+def test_snip_compact_preserves_mid_directives_across_repeated_compactions(tmp_path: Path) -> None:
+    """连续多次 snip_compact 时，中间区段的用户约束应链式继承，绝不越压越少。"""
+    config = CompactionConfig(
+        transcript_dir=tmp_path / ".transcripts",
+        snip_trigger_messages=10,
+        snip_target_messages=6,
+        snip_keep_head=2,
+        max_preserved_directives=10,
+        max_directive_chars=80,
+    )
+    messages: list[Message] = [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "head goal"},
+        {"role": "assistant", "content": "ack"},
+        {"role": "user", "content": "CONSTRAINT_A: never modify public API"},
+        {"role": "assistant", "content": "ok A"},
+        _assistant_tool_call("c1"),
+        _tool_result("c1", "log 1"),
+        _assistant_tool_call("c2"),
+        _tool_result("c2", "log 2"),
+        _assistant_tool_call("c3"),
+        _tool_result("c3", "log 3"),
+        {"role": "user", "content": "tail task"},
+    ]
+
+    snipped1, _ = snip_compact(
+        messages,
+        config,
+        pinned_constraints=("P0_PINNED: stay offline",),
+    )
+    assert snipped1 > 0
+    archive_msg = next(m for m in messages if str(m.get("content", "")).startswith("[Archived "))
+    assert "P0_PINNED: stay offline" in archive_msg["content"]
+    assert "CONSTRAINT_A: never modify public API" in archive_msg["content"]
+
+    # 模拟继续长对话，将第一次的 [Archived ...] 推入中间区段，再次触发 snip_compact
+    messages.extend(
+        [
+            {"role": "user", "content": "CONSTRAINT_B: keep strict typing"},
+            {"role": "assistant", "content": "ok B"},
+            _assistant_tool_call("c4"),
+            _tool_result("c4", "log 4"),
+            _assistant_tool_call("c5"),
+            _tool_result("c5", "log 5"),
+            {"role": "user", "content": "latest step"},
+        ]
+    )
+
+    snipped2, _ = snip_compact(
+        messages,
+        config,
+        pinned_constraints=("P0_PINNED: stay offline",),
+    )
+    assert snipped2 > 0
+    archive_msg2 = next(m for m in messages if str(m.get("content", "")).startswith("[Archived "))
+    assert "P0_PINNED: stay offline" in archive_msg2["content"]
+    assert "CONSTRAINT_A: never modify public API" in archive_msg2["content"]
+    assert "CONSTRAINT_B: keep strict typing" in archive_msg2["content"]
+    assert all(
+        set(msg.keys()) <= {"role", "content", "tool_calls", "tool_call_id"} for msg in messages
+    )
+
+
+def test_compact_history_hard_preserves_pinned_and_truncated_directives(tmp_path: Path) -> None:
+    """即使摘要模型遗漏约束或走本地兜底，P0 置顶约束与限幅后的 P1 历史指令仍确定性保留。"""
+    config = CompactionConfig(
+        transcript_dir=tmp_path / ".transcripts",
+        context_char_limit=200,
+        max_preserved_directives=2,
+        max_directive_chars=25,
+    )
+    long_p0 = "P0_FULL_CONSTRAINT_MUST_NOT_BE_TRUNCATED_" + ("X" * 60)
+    messages: list[Message] = [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "INITIAL_USER_GOAL_SHOULD_SURVIVE"},
+        {"role": "assistant", "content": "step 1 " + ("A" * 180)},
+        {"role": "user", "content": "MIDDLE_VERBOSE_LOG_" + ("B" * 80)},
+        {"role": "user", "content": "RECENT_RULE_DO_NOT_PUSH"},
+        {"role": "user", "content": "current goal"},
+    ]
+
+    # 摘要模型故意遗漏所有约束，验证硬保活区段不依赖模型自觉
+    forgetful_model = _SummaryFakeModel([ModelResponse(content="- Edited one file.")])
+    did_compact, _ = compact_history(
+        messages,
+        config,
+        model=forgetful_model,
+        current_user_prompt="current goal",
+        pinned_constraints=(long_p0,),
+    )
+
+    assert did_compact
+    compacted_content = messages[1]["content"]
+    assert "## User Constraints & Directives (Must Follow)" in compacted_content
+    # P0 置顶约束原文完整保留（不被 max_directive_chars 截断，也不受 max_preserved_directives 限制）
+    assert long_p0 in compacted_content
+    # P1 历史指令保留首条与最新一条，并按 max_directive_chars=25 截断
+    assert "INITIAL_USER_GOAL_SHOULD_" in compacted_content
+    assert "RECENT_RULE_DO_NOT_PUSH" in compacted_content
+    assert "MIDDLE_VERBOSE_LOG_" not in compacted_content
+    assert "## Factual State Summary\n- Edited one file." in compacted_content
+    assert "## Current User Request\ncurrent goal" in compacted_content

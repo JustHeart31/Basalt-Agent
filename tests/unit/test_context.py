@@ -1,10 +1,13 @@
 """ContextManager 统筹骨架、统计快照与 Transform 管线的离线单元测试。"""
 
+from collections.abc import Sequence
+
 import pytest
 
 from basalt_agent import (
     ContextManager,
     ContextStats,
+    Model,
     ModelResponse,
     TokenUsage,
     ToolCall,
@@ -114,3 +117,47 @@ def test_build_messages_runs_transforms_without_mutating_raw_history() -> None:
     assert [m["content"] for m in ctx.messages] == ["base", "secret input"]
     assert len(observed_stats) == 2
     assert observed_stats[0].message_count == 2
+
+
+def test_pinned_constraints_deduplicate_validate_and_forward_to_prepare() -> None:
+    """pin_constraint 应去重保序、不污染消息字典，并自动透传给 compactor.prepare()。"""
+    captured_constraints: list[tuple[str, ...]] = []
+
+    class _RecordingCompactor:
+        def prepare(
+            self,
+            messages: list[Message],
+            *,
+            model: Model | None = None,
+            current_user_prompt: str | None = None,
+            pinned_constraints: Sequence[str] = (),
+        ) -> str:
+            captured_constraints.append(tuple(pinned_constraints))
+            return "ok"
+
+    ctx = ContextManager(
+        system_prompt="base",
+        compactor=_RecordingCompactor(),
+        pinned_constraints=("  keep public api  ", "no third-party deps", "keep public api"),
+    )
+    ctx.pin_constraint("always run check.sh")
+    ctx.pin_constraint("  no third-party deps ")
+
+    assert ctx.pinned_constraints == (
+        "keep public api",
+        "no third-party deps",
+        "always run check.sh",
+    )
+    # 绝不向 OpenAI Message 字典写入非标准字段
+    assert all(
+        set(msg.keys()) <= {"role", "content", "tool_calls", "tool_call_id"} for msg in ctx.messages
+    )
+
+    result = ctx.prepare(current_user_prompt="do work")
+    assert result == "ok"
+    assert captured_constraints == [
+        ("keep public api", "no third-party deps", "always run check.sh")
+    ]
+
+    with pytest.raises(ValueError, match="non-empty"):
+        ctx.pin_constraint("   ")

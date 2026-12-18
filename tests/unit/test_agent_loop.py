@@ -760,3 +760,43 @@ def test_agent_loop_with_compactor_offloads_large_tool_output_and_reads_back(
             context_manager=ContextManager(),
             compactor=compactor,
         )
+
+
+def test_agent_loop_preserves_pinned_constraints_through_history_compaction(
+    tmp_path: Path,
+) -> None:
+    """BasaltAgent 触发 Step 4 摘要压缩后，模型收到的上下文仍应硬保留 P0 置顶约束。"""
+    compactor = ContextCompactor(
+        CompactionConfig(
+            transcript_dir=tmp_path / ".transcripts",
+            context_char_limit=220,
+        )
+    )
+    ctx = ContextManager(
+        system_prompt="base sys",
+        compactor=compactor,
+        pinned_constraints=("NEVER_EDIT_PUBLIC_SIGNATURE",),
+    )
+    ctx.add_user("earlier rule: keep offline tests")
+    ctx.add_message({"role": "assistant", "content": "historical work " + ("X" * 240)})
+
+    model = FakeModel(
+        [
+            # 第 1 次调用由 Step 4 摘要生成消耗（摘要故意不含约束）
+            ModelResponse(content="- Completed initial analysis."),
+            # 第 2 次调用为实际主循环回答
+            ModelResponse(content="Done following constraints."),
+        ]
+    )
+    agent = BasaltAgent(model=model, context_manager=ctx)
+
+    result = agent.run("finish refactor")
+
+    assert result.content == "Done following constraints."
+    assert len(model.calls) == 2
+    final_turn_messages = model.calls[1][0]
+    assert final_turn_messages[0] == {"role": "system", "content": "base sys"}
+    compacted_msg = final_turn_messages[1]["content"]
+    assert "NEVER_EDIT_PUBLIC_SIGNATURE" in compacted_msg
+    assert "earlier rule: keep offline tests" in compacted_msg
+    assert "## Current User Request\nfinish refactor" in compacted_msg

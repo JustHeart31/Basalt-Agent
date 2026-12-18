@@ -88,6 +88,7 @@ class ContextPreparer(Protocol):
         *,
         model: Model | None = None,
         current_user_prompt: str | None = None,
+        pinned_constraints: Sequence[str] = (),
     ) -> Any:
         """对活跃 `messages` 执行必要的转存、裁剪或摘要压缩。"""
         ...
@@ -110,6 +111,7 @@ class ContextManager:
         transforms: Sequence[ContextTransform] = (),
         token_budget: int | None = None,
         compactor: ContextPreparer | None = None,
+        pinned_constraints: Sequence[str] = (),
     ) -> None:
         if token_budget is not None and token_budget <= 0:
             raise ValueError("token_budget must be positive or None")
@@ -124,7 +126,10 @@ class ContextManager:
         self._transforms: list[ContextTransform] = list(transforms)
         self._token_budget = token_budget
         self._compactor = compactor
+        self._pinned_constraints: list[str] = []
         self._last_prompt_tokens: int | None = None
+        for item in pinned_constraints:
+            self.pin_constraint(item)
 
     @property
     def messages(self) -> list[Message]:
@@ -145,6 +150,19 @@ class ContextManager:
     def compactor(self) -> ContextPreparer | None:
         """返回配置的上下文压缩器。"""
         return self._compactor
+
+    @property
+    def pinned_constraints(self) -> tuple[str, ...]:
+        """返回 P0 永不丢失置顶约束的只读元组。"""
+        return tuple(self._pinned_constraints)
+
+    def pin_constraint(self, constraint: str) -> None:
+        """登记一条 P0 置顶约束（去重保序，不向消息字典写入非标准字段）。"""
+        cleaned = constraint.strip()
+        if not cleaned:
+            raise ValueError("constraint must be non-empty")
+        if cleaned not in self._pinned_constraints:
+            self._pinned_constraints.append(cleaned)
 
     def add_message(self, message: Message) -> None:
         """追加一条原始消息字典到完整历史。"""
@@ -202,6 +220,7 @@ class ContextManager:
             self._messages,
             model=model,
             current_user_prompt=current_user_prompt,
+            pinned_constraints=self.pinned_constraints,
         )
 
     def build_messages(self) -> list[Message]:

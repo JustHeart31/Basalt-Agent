@@ -15,11 +15,13 @@ _OFFLOAD_MARKER = "[Tool result offloaded to "
 _MICRO_MARKER = "[Compacted tool result:"
 _ARCHIVE_MARKER = "[Archived "
 _COMPACTED_MARKER = "[Compacted]"
+_DIRECTIVES_HEADER = "Preserved user directives:"
+_CONSTRAINTS_SECTION_HEADER = "## User Constraints & Directives (Must Follow)"
 
 _SUMMARY_SYSTEM_PROMPT = (
     "You compress an AI agent conversation into a concise, strictly factual state summary. "
     "Include only verified facts from the conversation: completed actions, modified or read file paths, "
-    "key tool outputs/errors, decisions, and pending work. "
+    "key tool outputs/errors, user constraints/prohibitions, decisions, and pending work. "
     "Do not invent details and do not repeat the full raw tool outputs."
 )
 
@@ -49,6 +51,10 @@ class CompactionConfig:
     # Step 4: 摘要请求输入上限，防止摘要请求自身撑爆上下文
     summary_max_input_chars: int = 100_000
 
+    # 防约束漂移：历史 user 指令摘录上限（P0 pinned_constraints 不受此上限裁剪）
+    max_preserved_directives: int = 20
+    max_directive_chars: int = 300
+
     def __post_init__(self) -> None:
         if self.tool_result_max_chars <= 0:
             raise ValueError("tool_result_max_chars must be positive")
@@ -72,6 +78,10 @@ class CompactionConfig:
             raise ValueError("micro_target_ratio must be in (0, 1.0]")
         if self.summary_max_input_chars <= 0:
             raise ValueError("summary_max_input_chars must be positive")
+        if self.max_preserved_directives <= 0:
+            raise ValueError("max_preserved_directives must be positive")
+        if self.max_directive_chars <= 0:
+            raise ValueError("max_directive_chars must be positive")
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +94,7 @@ class CompactionReport:
     micro_compacted_results: int = 0
     compacted_history: bool = False
     transcript_paths: tuple[Path, ...] = ()
+    preserved_constraints: tuple[str, ...] = ()
     chars_before: int = 0
     chars_after: int = 0
 
@@ -221,11 +232,112 @@ def apply_tool_result_budget(
     return offloaded, paths
 
 
+def _normalize_directive(text: str, max_chars: int) -> str:
+    """将用户指令规整为单行，并在超长时截断，避免旧日志粘连撑爆约束区。"""
+    collapsed = " ".join(text.split())
+    if len(collapsed) <= max_chars:
+        return collapsed
+    return f"{collapsed[:max_chars]}..."
+
+
+def _parse_bullet_lines_after(text: str, header: str) -> list[str]:
+    """从指定标题行之后提取 `- ...` 列表项，遇到下一个 Markdown 节标题时停止。"""
+    lines = text.splitlines()
+    start_idx = -1
+    for idx, line in enumerate(lines):
+        if line.strip() == header:
+            start_idx = idx + 1
+            break
+    if start_idx < 0:
+        return []
+
+    items: list[str] = []
+    for line in lines[start_idx:]:
+        stripped = line.strip()
+        if stripped.startswith("## "):
+            break
+        if stripped.startswith("- "):
+            item = stripped[2:].strip()
+            if item:
+                items.append(item)
+    return items
+
+
+def _extract_directives_from_messages(
+    messages: Sequence[Message],
+    *,
+    max_directive_chars: int,
+    exclude_text: str | None = None,
+) -> list[str]:
+    """从消息序列提取用户指令，并链式继承旧 `[Archived]`/`[Compacted]` 中的保留约束。"""
+    excluded_norm = (
+        _normalize_directive(exclude_text, max_directive_chars)
+        if exclude_text is not None and exclude_text.strip()
+        else None
+    )
+    extracted: list[str] = []
+    seen: set[str] = set()
+
+    def add_item(item: str) -> None:
+        if item and item not in seen:
+            seen.add(item)
+            extracted.append(item)
+
+    for msg in messages:
+        if msg.get("role") != "user":
+            continue
+        raw = _content_as_text(msg.get("content")).strip()
+        if not raw:
+            continue
+        if raw.startswith(_ARCHIVE_MARKER):
+            for inherited in _parse_bullet_lines_after(raw, _DIRECTIVES_HEADER):
+                add_item(inherited)
+            continue
+        if raw.startswith(_COMPACTED_MARKER):
+            for inherited in _parse_bullet_lines_after(raw, _CONSTRAINTS_SECTION_HEADER):
+                add_item(inherited)
+            continue
+
+        normalized = _normalize_directive(raw, max_directive_chars)
+        if excluded_norm is not None and normalized == excluded_norm:
+            continue
+        add_item(normalized)
+
+    return extracted
+
+
+def _merge_constraints(
+    pinned: Sequence[str],
+    extracted: Sequence[str],
+    *,
+    max_preserved_directives: int,
+) -> list[str]:
+    """按 P0 置顶约束优先、P1 历史用户指令兜底的规则去重合并（保留首条历史指令与最新指令）。"""
+    pinned_clean: list[str] = []
+    seen: set[str] = set()
+    for item in pinned:
+        cleaned = item.strip()
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            pinned_clean.append(cleaned)
+
+    remaining = [item for item in extracted if item and item not in seen]
+    if len(remaining) > max_preserved_directives:
+        if max_preserved_directives >= 2:
+            remaining = [remaining[0], *remaining[-(max_preserved_directives - 1) :]]
+        else:
+            remaining = [remaining[-1]]
+
+    return [*pinned_clean, *remaining]
+
+
 def snip_compact(
     messages: list[Message],
     config: CompactionConfig,
+    *,
+    pinned_constraints: Sequence[str] = (),
 ) -> tuple[int, Path | None]:
-    """Step 2：消息数量达阈值时，先归档完整历史再向目标条数做原子组边界裁剪。"""
+    """Step 2：消息数量达阈值时，先归档完整历史，再向目标条数做原子组裁剪并保活被裁区用户指令。"""
     system_prefix, body = _split_system_prefix(messages)
     if len(body) < config.snip_trigger_messages:
         return 0, None
@@ -245,7 +357,7 @@ def snip_compact(
     tail_count = 0
     for idx in range(len(groups) - 1, -1, -1):
         tail_start_group = idx
-        tail_count += len(groups[idx])
+        tail_count += len(group_item) if (group_item := groups[idx]) else 0
         if tail_count >= keep_tail:
             break
 
@@ -255,15 +367,30 @@ def snip_compact(
 
     transcript_path = _write_json_transcript(config.transcript_dir, "snip", messages)
     head_msgs = [msg for group in groups[: head_end_group + 1] for msg in group]
+    snipped_msgs = [msg for group in groups[head_end_group + 1 : tail_start_group] for msg in group]
     tail_msgs = [msg for group in groups[tail_start_group:] for msg in group]
-    snipped_count = sum(len(group) for group in groups[head_end_group + 1 : tail_start_group])
+    snipped_count = len(snipped_msgs)
+
+    extracted_directives = _extract_directives_from_messages(
+        snipped_msgs,
+        max_directive_chars=config.max_directive_chars,
+    )
+    preserved = _merge_constraints(
+        pinned_constraints,
+        extracted_directives,
+        max_preserved_directives=config.max_preserved_directives,
+    )
+
+    archive_text = (
+        f"{_ARCHIVE_MARKER}{snipped_count} messages. Full transcript saved to: {transcript_path}]"
+    )
+    if preserved:
+        bullet_lines = "\n".join(f"- {item}" for item in preserved)
+        archive_text = f"{archive_text}\n\n{_DIRECTIVES_HEADER}\n{bullet_lines}"
 
     archive_marker: Message = {
         "role": "user",
-        "content": (
-            f"{_ARCHIVE_MARKER}{snipped_count} messages. "
-            f"Full transcript saved to: {transcript_path}]"
-        ),
+        "content": archive_text,
     }
     messages[:] = [*system_prefix, *head_msgs, archive_marker, *tail_msgs]
     return snipped_count, transcript_path
@@ -424,8 +551,9 @@ def compact_history(
     *,
     model: Model | None = None,
     current_user_prompt: str | None = None,
+    pinned_constraints: Sequence[str] = (),
 ) -> tuple[bool, Path | None]:
-    """Step 4：字符数仍超限时，落盘全文、生成事实摘要并与当前用户请求分离后替换历史。"""
+    """Step 4：字符数仍超限时，落盘全文、硬保活用户约束、生成事实摘要并分离当前请求。"""
     if estimate_messages_chars(messages) <= config.context_char_limit:
         return False, None
 
@@ -442,6 +570,17 @@ def compact_history(
 
     history_messages = [msg for group in history_groups for msg in group]
     active_request = _find_active_user_request(body, current_user_prompt)
+    extracted_directives = _extract_directives_from_messages(
+        history_messages,
+        max_directive_chars=config.max_directive_chars,
+        exclude_text=active_request,
+    )
+    preserved = _merge_constraints(
+        pinned_constraints,
+        extracted_directives,
+        max_preserved_directives=config.max_preserved_directives,
+    )
+
     factual_summary = _generate_factual_summary(
         history_messages,
         config,
@@ -449,12 +588,18 @@ def compact_history(
         model,
     )
 
+    sections: list[str] = []
+    if preserved:
+        bullet_lines = "\n".join(f"- {item}" for item in preserved)
+        sections.append(f"{_CONSTRAINTS_SECTION_HEADER}\n{bullet_lines}")
+    sections.append(f"## Factual State Summary\n{factual_summary}")
+    sections.append(f"## Current User Request\n{active_request}")
+
     compacted_message: Message = {
         "role": "user",
         "content": (
             f"{_COMPACTED_MARKER} Full transcript saved to: {transcript_path}\n\n"
-            f"## Factual State Summary\n{factual_summary}\n\n"
-            f"## Current User Request\n{active_request}"
+            + "\n\n".join(sections)
         ),
     }
     messages[:] = [*system_prefix, compacted_message, *unread_tail_group]
@@ -473,8 +618,9 @@ class ContextCompactor:
         *,
         model: Model | None = None,
         current_user_prompt: str | None = None,
+        pinned_constraints: Sequence[str] = (),
     ) -> CompactionReport:
-        """在调模型前原地压缩活跃上下文并记录各阶段归档产物。"""
+        """在调模型前原地压缩活跃上下文，并在压缩全过程中保护用户约束不漂移。"""
         chars_before = estimate_messages_chars(messages)
         ran_steps: list[str] = []
         transcript_paths: list[Path] = []
@@ -485,7 +631,11 @@ class ContextCompactor:
             ran_steps.append("tool_result_budget")
             transcript_paths.extend(step1_paths)
 
-        snipped, snip_path = snip_compact(messages, self.config)
+        snipped, snip_path = snip_compact(
+            messages,
+            self.config,
+            pinned_constraints=pinned_constraints,
+        )
         if snipped > 0:
             ran_steps.append("snip_compact")
             if snip_path is not None:
@@ -507,11 +657,23 @@ class ContextCompactor:
                 self.config,
                 model=model,
                 current_user_prompt=current_user_prompt,
+                pinned_constraints=pinned_constraints,
             )
             if did_compact_history:
                 ran_steps.append("compact_history")
                 if compact_path is not None:
                     transcript_paths.append(compact_path)
+
+        preserved = _merge_constraints(
+            pinned_constraints,
+            _extract_directives_from_messages(
+                messages,
+                max_directive_chars=self.config.max_directive_chars,
+            )
+            if (snipped > 0 or did_compact_history)
+            else (),
+            max_preserved_directives=self.config.max_preserved_directives,
+        )
 
         return CompactionReport(
             ran_steps=tuple(ran_steps),
@@ -520,6 +682,7 @@ class ContextCompactor:
             micro_compacted_results=micro_count,
             compacted_history=did_compact_history,
             transcript_paths=tuple(transcript_paths),
+            preserved_constraints=tuple(preserved),
             chars_before=chars_before,
             chars_after=estimate_messages_chars(messages),
         )
