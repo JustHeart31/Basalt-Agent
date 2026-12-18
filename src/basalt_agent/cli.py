@@ -1,26 +1,35 @@
 """BasaltAgent 命令行入口。"""
 
 import argparse
+import contextlib
+import importlib
 import os
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from basalt_agent.agent import BasaltAgent
+from basalt_agent.agent import DEFAULT_MAX_STEPS, DEFAULT_SYSTEM_PROMPT, BasaltAgent
+from basalt_agent.display import ColorMode, DisplayConfig, TerminalDisplay
 from basalt_agent.hooks import (
     HookRegistry,
     OutputFormatPostToolHook,
     PermissionPreToolHook,
 )
-from basalt_agent.models.openai_compat import OpenAICompatModel
+from basalt_agent.models.openai_compat import ModelError, OpenAICompatModel
 from basalt_agent.skills import SkillLoader, resolve_skill_slash_command
 from basalt_agent.todo import TodoStopHook, TodoStore
 from basalt_agent.tools import create_default_tool_handler
+from basalt_agent.types import TokenUsage
 
 
-def load_dotenv(path: Path) -> None:
-    """从 `.env` 文件读取简单 KEY=VALUE 配置，不覆盖进程中已有的环境变量。"""
+def _model_environment() -> dict[str, str]:
+    """优先使用用户配置，仅在未配置时读取当前目录的 .env，不向工具进程注入密钥。"""
+    env = os.environ.copy()
+    path = Path.home() / ".config" / "basalt-agent" / ".env"
     if not path.is_file():
-        return
+        path = Path(".env")
+    if not path.is_file():
+        return env
     for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -28,15 +37,30 @@ def load_dotenv(path: Path) -> None:
         key, value = line.split("=", 1)
         key = key.strip()
         value = value.strip().strip("'\"")
-        if key and key not in os.environ:
-            os.environ[key] = value
+        if key:
+            env.setdefault(key, value)
+    return env
+
+
+def _parse_color_mode(raw: str) -> ColorMode:
+    """将命令行颜色参数窄化为合法的 ColorMode。"""
+    if raw == "always":
+        return "always"
+    if raw == "never":
+        return "never"
+    return "auto"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """加载环境配置并启动配置好默认工具集、Hook 与可选技能索引的 BasaltAgent。"""
+    """加载环境配置并启动配置好默认工具集、Hook 与终端展示器的 BasaltAgent。"""
     parser = argparse.ArgumentParser(description="使用基础工具集运行 BasaltAgent。")
     parser.add_argument("prompt", nargs="?", help="单次运行的任务指令；留空则进入交互对话模式。")
-    parser.add_argument("--max-steps", type=int, default=20, help="单次运行允许的最大模型轮数。")
+    parser.add_argument(
+        "--max-steps",
+        type=int,
+        default=DEFAULT_MAX_STEPS,
+        help="单次运行允许的最大模型轮数。",
+    )
     parser.add_argument(
         "--cwd",
         type=Path,
@@ -50,15 +74,49 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="技能目录（可重复指定）；未指定时自动探测工作区下的 skills/ 目录。",
     )
+    parser.add_argument(
+        "--color",
+        choices=("auto", "always", "never"),
+        default="auto",
+        help="终端 ANSI 彩色输出策略（默认 auto，自动检测 TTY 与 NO_COLOR）。",
+    )
+    parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="完整展开工具输出与推理详情。",
+    )
+    parser.add_argument(
+        "--show-thinking",
+        action="store_true",
+        help="展开模型返回的推理思考内容（reasoning）。",
+    )
+    parser.add_argument(
+        "-q",
+        "--quiet",
+        action="store_true",
+        help="安静模式：隐藏过程动画与元信息，仅输出最终回复正文。",
+    )
     args = parser.parse_args(argv)
 
-    load_dotenv(Path(".env"))
-    model = OpenAICompatModel.from_env()
-    todo_store = TodoStore()
-
-    skill_dirs = (
-        args.skills_dir if args.skills_dir is not None else [(args.cwd or Path.cwd()) / "skills"]
+    display_config = DisplayConfig(
+        color_mode=_parse_color_mode(str(args.color)),
+        verbose=bool(args.verbose),
+        show_thinking=bool(args.show_thinking),
+        quiet=bool(args.quiet),
     )
+    display = TerminalDisplay(display_config, stream=sys.stdout)
+
+    try:
+        model = OpenAICompatModel.from_env(_model_environment())
+    except (ModelError, OSError, UnicodeError) as exc:
+        display.render_error(str(exc))
+        return 1
+
+    todo_store = TodoStore()
+    workspace = (args.cwd or Path.cwd()).expanduser().resolve()
+
+    skill_dirs = args.skills_dir if args.skills_dir is not None else [workspace / "skills"]
     candidate_loader = SkillLoader(directories=skill_dirs)
     active_skill_loader = (
         candidate_loader
@@ -79,37 +137,123 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     agent = BasaltAgent(
         model=model,
+        system_prompt=(
+            DEFAULT_SYSTEM_PROMPT
+            + "\nBash and file tools share the workspace root. Use relative paths from there."
+        ),
         tool_handler=tool_handler,
         skill_loader=active_skill_loader,
+        event_handler=display,
         max_steps=args.max_steps,
     )
 
     if args.prompt:
         resolution = resolve_skill_slash_command(args.prompt, active_skill_loader)
         if resolution.action == "local_reply":
-            print(resolution.text)
+            if resolution.is_error:
+                display.render_error(resolution.text)
+            else:
+                display.render_info(resolution.text)
             return 1 if resolution.is_error else 0
-        result = agent.run(resolution.text)
-        print(result.content)
+        if resolution.action == "run_prompt" and resolution.skill_id is not None:
+            display.render_skill_badge(resolution.skill_id)
+        try:
+            result = agent.run(resolution.text)
+        except ModelError as exc:
+            display.render_error(str(exc))
+            return 1
+        except KeyboardInterrupt:
+            display.render_warning("Interrupted.")
+            return 1
+        finally:
+            display.stop_spinner()
         return 0 if result.stop_reason == "completed" else 1
 
-    print("BasaltAgent 交互模式（输入 /skills 查看技能，exit/quit 或 Ctrl-D 退出）。")
+    with contextlib.suppress(ImportError):
+        importlib.import_module("readline")
+
+    skill_count = len(active_skill_loader.list_skills()) if active_skill_loader is not None else 0
+    display.render_banner(
+        model_name=model.model,
+        workspace=workspace,
+        skill_count=skill_count,
+        tool_count=len(tool_handler.names),
+    )
+
+    turns = 0
+    total_steps = 0
+    total_tool_calls = 0
+    total_elapsed = 0.0
+    total_thinking = 0.0
+    total_usage: TokenUsage | None = None
+
     while True:
         try:
-            user_input = input("you> ").strip()
+            user_input = input(display.format_prompt()).strip()
         except (EOFError, KeyboardInterrupt):
-            print()
+            display.render_info("")
             break
         if not user_input:
             continue
-        if user_input.lower() in {"exit", "quit"}:
+
+        lowered = user_input.lower()
+        if lowered in {"exit", "quit"}:
             break
+        if lowered == "/help":
+            display.render_help()
+            continue
+        if lowered == "/status":
+            display.render_status(
+                model_name=model.model,
+                workspace=workspace,
+                turns=turns,
+                total_steps=total_steps,
+                total_tool_calls=total_tool_calls,
+                total_elapsed=total_elapsed,
+                total_thinking=total_thinking,
+                total_usage=total_usage,
+                todo_summary=todo_store.format_summary(),
+            )
+            continue
+        if lowered == "/verbose":
+            display_config.verbose = not display_config.verbose
+            display.render_info(f"verbose: {'on' if display_config.verbose else 'off'}")
+            continue
+        if lowered == "/thinking":
+            display_config.show_thinking = not display_config.show_thinking
+            display.render_info(f"show_thinking: {'on' if display_config.show_thinking else 'off'}")
+            continue
+        if lowered == "/clear":
+            display.clear_screen()
+            continue
+
         resolution = resolve_skill_slash_command(user_input, active_skill_loader)
         if resolution.action == "local_reply":
-            print(resolution.text)
+            if resolution.is_error:
+                display.render_error(resolution.text)
+            else:
+                display.render_info(resolution.text)
             continue
         if resolution.action == "run_prompt" and resolution.skill_id is not None:
-            print(f"[skill:{resolution.skill_id}]")
-        result = agent.run(resolution.text)
-        print(f"basalt [{result.stop_reason}, steps={result.steps}]> {result.content}")
+            display.render_skill_badge(resolution.skill_id)
+
+        try:
+            result = agent.run(resolution.text)
+        except ModelError as exc:
+            display.render_error(str(exc))
+            continue
+        except KeyboardInterrupt:
+            display.render_warning("Interrupted.")
+            continue
+        finally:
+            display.stop_spinner()
+
+        turns += 1
+        total_steps += result.steps
+        total_tool_calls += result.tool_call_count
+        total_elapsed += result.elapsed_seconds
+        total_thinking += result.thinking_seconds
+        if result.usage is not None:
+            total_usage = result.usage if total_usage is None else total_usage.add(result.usage)
+
     return 0

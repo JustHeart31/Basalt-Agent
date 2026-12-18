@@ -51,11 +51,31 @@ class ToolCall:
 
 
 @dataclass(frozen=True, slots=True)
+class TokenUsage:
+    """单次或累计的模型 Token 用量统计。"""
+
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+
+    def add(self, other: "TokenUsage") -> "TokenUsage":
+        """累加两次 TokenUsage 统计并返回新的只读快照。"""
+        return TokenUsage(
+            prompt_tokens=self.prompt_tokens + other.prompt_tokens,
+            completion_tokens=self.completion_tokens + other.completion_tokens,
+            total_tokens=self.total_tokens + other.total_tokens,
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class ModelResponse:
     """Model 层返回的标准化响应结构。"""
 
     content: str | None = None
     tool_calls: tuple[ToolCall, ...] = ()
+    reasoning_content: str | None = None
+    usage: TokenUsage | None = None
+    elapsed_seconds: float | None = None
 
     def to_assistant_message(self) -> Message:
         """转换为标准 assistant 消息字典，追加到全局对话历史。"""
@@ -77,3 +97,8 @@ class AgentResult:
     steps: int
     stop_reason: StopReason
     messages: list[Message]
+    elapsed_seconds: float = 0.0
+    thinking_seconds: float = 0.0
+    usage: TokenUsage | None = None
+    # 本次运行中模型请求的工具调用总数，包含失败和被 Hook 拒绝的请求。
+    tool_call_count: int = 0

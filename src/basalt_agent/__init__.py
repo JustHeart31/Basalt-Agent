@@ -1,6 +1,21 @@
 """basalt_agent：从零构建、稳健且可扩展的 AI Agent 仓库。"""
 
-from basalt_agent.agent import DEFAULT_SYSTEM_PROMPT, BasaltAgent
+__version__ = "0.1.0"
+
+from basalt_agent.agent import DEFAULT_MAX_STEPS, DEFAULT_SYSTEM_PROMPT, BasaltAgent
+from basalt_agent.display import ColorMode, DisplayConfig, TerminalDisplay
+from basalt_agent.events import (
+    AgentEvent,
+    EventHandler,
+    ModelCallCompletedEvent,
+    ModelCallStartedEvent,
+    RunCompletedEvent,
+    RunStartedEvent,
+    StepStartedEvent,
+    StopHookContinuedEvent,
+    ToolCallCompletedEvent,
+    ToolCallStartedEvent,
+)
 from basalt_agent.hooks import (
     HookRegistry,
     OutputFormatPostToolHook,
@@ -34,18 +49,33 @@ from basalt_agent.tools import (
     WriteFileTool,
     create_default_tool_handler,
 )
-from basalt_agent.types import AgentResult, Message, ModelResponse, StopReason, ToolCall, ToolSchema
+from basalt_agent.types import (
+    AgentResult,
+    Message,
+    ModelResponse,
+    StopReason,
+    TokenUsage,
+    ToolCall,
+    ToolSchema,
+)
 
 __all__ = [
+    "DEFAULT_MAX_STEPS",
     "DEFAULT_SYSTEM_PROMPT",
+    "AgentEvent",
     "AgentResult",
     "BasaltAgent",
     "BashTool",
+    "ColorMode",
+    "DisplayConfig",
     "EditFileTool",
+    "EventHandler",
     "HookRegistry",
     "LoadSkillTool",
     "Message",
     "Model",
+    "ModelCallCompletedEvent",
+    "ModelCallStartedEvent",
     "ModelError",
     "ModelResponse",
     "OpenAICompatModel",
@@ -58,21 +88,29 @@ __all__ = [
     "PreToolDecision",
     "PreToolHook",
     "ReadFileTool",
+    "RunCompletedEvent",
+    "RunStartedEvent",
     "SkillLoader",
     "SkillMetadata",
     "SlashSkillAction",
     "SlashSkillResolution",
+    "StepStartedEvent",
     "StopContext",
     "StopDecision",
     "StopHook",
+    "StopHookContinuedEvent",
     "StopReason",
+    "TerminalDisplay",
     "TodoItem",
     "TodoStatus",
     "TodoStopHook",
     "TodoStore",
     "TodoWriteTool",
+    "TokenUsage",
     "Tool",
     "ToolCall",
+    "ToolCallCompletedEvent",
+    "ToolCallStartedEvent",
     "ToolHandler",
     "ToolSchema",
     "WriteFileTool",
@@ -80,5 +118,3 @@ __all__ = [
     "create_default_tool_handler",
     "resolve_skill_slash_command",
 ]
-
-__version__ = "0.1.0"

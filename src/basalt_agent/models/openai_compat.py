@@ -3,7 +3,7 @@
 import json
 import os
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 from urllib import error, request
@@ -132,22 +132,19 @@ class OpenAICompatModel:
     user_agent: str = "basalt-agent/0.1.0"
 
     @classmethod
-    def from_env(cls) -> "OpenAICompatModel":
-        """从环境变量构造模型客户端（兼容 OPENAI_BASE_URL 与 OPENAI_API_BASE）。"""
-        api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> "OpenAICompatModel":
+        """从指定的配置快照构造模型客户端，省略时使用进程环境变量。"""
+        env = os.environ if environ is None else environ
+        api_key = env.get("OPENAI_API_KEY", "").strip()
         if not api_key:
             raise ModelError("OPENAI_API_KEY is not set.")
 
-        model = (
-            os.environ.get("BASALT_AGENT_MODEL") or os.environ.get("OPENAI_MODEL") or ""
-        ).strip()
+        model = (env.get("BASALT_AGENT_MODEL") or env.get("OPENAI_MODEL") or "").strip()
         if not model:
             raise ModelError("BASALT_AGENT_MODEL (or OPENAI_MODEL) is not set.")
 
         base_url = (
-            os.environ.get("OPENAI_BASE_URL")
-            or os.environ.get("OPENAI_API_BASE")
-            or "https://api.openai.com/v1"
+            env.get("OPENAI_BASE_URL") or env.get("OPENAI_API_BASE") or "https://api.openai.com/v1"
         ).strip()
         return cls(model=model, api_key=api_key, base_url=base_url)
 

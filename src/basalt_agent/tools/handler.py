@@ -46,6 +46,13 @@ class ToolHandler:
 
     def handle(self, call: ToolCall, *, hooks: HookRegistry | None = None) -> str:
         """分发并执行单次工具调用，依次触发 PreToolHook 与 PostToolHook。"""
+        output, _ = self.handle_with_status(call, hooks=hooks)
+        return output
+
+    def handle_with_status(
+        self, call: ToolCall, *, hooks: HookRegistry | None = None
+    ) -> tuple[str, bool]:
+        """分发并执行单次工具调用，返回 `(规范化输出, 是否错误)`。"""
         active_hooks = hooks if hooks is not None else self.hooks
         is_error = False
 
@@ -81,4 +88,4 @@ class ToolHandler:
             output = active_hooks.run_post_tool(
                 PostToolContext(call=call, output=output, is_error=is_error)
             )
-        return output
+        return output, is_error

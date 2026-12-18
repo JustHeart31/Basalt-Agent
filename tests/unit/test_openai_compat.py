@@ -7,8 +7,13 @@ from urllib import request
 
 import pytest
 
-from basalt_agent.models.openai_compat import ModelError, OpenAICompatModel, parse_openai_message
-from basalt_agent.types import ToolSchema
+from basalt_agent.models.openai_compat import (
+    ModelError,
+    OpenAICompatModel,
+    parse_openai_message,
+    parse_openai_usage,
+)
+from basalt_agent.types import TokenUsage, ToolSchema
 
 
 def test_parse_openai_message_text_only() -> None:
@@ -122,3 +127,79 @@ def test_from_env_uses_openai_api_base_fallback(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.delenv("OPENAI_API_KEY")
     with pytest.raises(ModelError, match="OPENAI_API_KEY"):
         OpenAICompatModel.from_env()
+
+
+def test_parse_openai_message_extracts_reasoning_and_usage() -> None:
+    """应兼容 reasoning_content 与 reasoning 回退，并正确解析 TokenUsage。"""
+    usage = parse_openai_usage({"prompt_tokens": 120, "completion_tokens": 30, "total_tokens": 150})
+    resp_primary = parse_openai_message(
+        {
+            "role": "assistant",
+            "content": "done",
+            "reasoning_content": "step-by-step thinking",
+            "reasoning": "ignored fallback",
+        },
+        usage=usage,
+        elapsed_seconds=1.25,
+    )
+    assert resp_primary.reasoning_content == "step-by-step thinking"
+    assert resp_primary.usage == TokenUsage(120, 30, 150)
+    assert resp_primary.elapsed_seconds == 1.25
+
+    resp_fallback = parse_openai_message(
+        {"role": "assistant", "content": "ok", "reasoning": "fallback thought"}
+    )
+    assert resp_fallback.reasoning_content == "fallback thought"
+
+    # 忽略空白推理内容与布尔值污染
+    resp_blank = parse_openai_message(
+        {"role": "assistant", "content": "ok", "reasoning_content": "   "}
+    )
+    assert resp_blank.reasoning_content is None
+    assert parse_openai_usage({"input_tokens": 10, "output_tokens": 5}) == TokenUsage(10, 5, 15)
+    assert parse_openai_usage({"prompt_tokens": True}) is None
+
+
+def test_openai_compat_model_generate_records_usage_and_elapsed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """generate() 应记录调用耗时并解析响应中的 usage 与 reasoning_content。"""
+
+    class FakeHTTPResponse:
+        def __init__(self, payload: dict[str, Any]) -> None:
+            self._buf = io.BytesIO(json.dumps(payload).encode("utf-8"))
+
+        def read(self) -> bytes:
+            return self._buf.read()
+
+        def __enter__(self) -> "FakeHTTPResponse":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    def fake_urlopen(req: request.Request, timeout: float = 0.0) -> FakeHTTPResponse:
+        return FakeHTTPResponse(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": "final",
+                            "reasoning_content": "deep check",
+                        }
+                    }
+                ],
+                "usage": {"prompt_tokens": 50, "completion_tokens": 12, "total_tokens": 62},
+            }
+        )
+
+    monkeypatch.setattr(request, "urlopen", fake_urlopen)
+    model = OpenAICompatModel(model="deepseek-reasoner", api_key="sk-test")
+    resp = model.generate([{"role": "user", "content": "hi"}])
+
+    assert resp.content == "final"
+    assert resp.reasoning_content == "deep check"
+    assert resp.usage == TokenUsage(50, 12, 62)
+    assert resp.elapsed_seconds is not None
+    assert resp.elapsed_seconds >= 0.0

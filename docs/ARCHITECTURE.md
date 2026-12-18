@@ -15,15 +15,27 @@
 
 ## 当前模块结构
 
-- `src/basalt_agent/types.py`：核心数据结构（`Message`、`ToolSchema`、`ToolCall`、`ModelResponse`、`AgentResult`）
+- `src/basalt_agent/types.py`：核心数据结构（`Message`、`ToolSchema`、`ToolCall`、`TokenUsage`、`ModelResponse`、`AgentResult`）
 - `src/basalt_agent/protocols.py`：抽象接口契约（`Model`、`Tool`）
-- `src/basalt_agent/agent.py`：基于全局 `messages`、`ToolHandler` 与 `HookRegistry` 的主控循环（`BasaltAgent`）
+- `src/basalt_agent/events.py`：运行期结构化事件契约（`AgentEvent`、`EventHandler` 及各类步骤/模型/工具/停止事件）
+- `src/basalt_agent/agent.py`：基于全局 `messages`、`ToolHandler`、`HookRegistry` 与事件发射的主控循环（`BasaltAgent`）
 - `src/basalt_agent/hooks.py`：生命周期 Hook 协议、调度器（`HookRegistry`）与内置检查器（`PermissionPreToolHook`、`OutputFormatPostToolHook`）
 - `src/basalt_agent/skills.py`：渐进式技能索引、按需加载器与 Slash Command 解析（`SkillLoader`、`SkillMetadata`、`LoadSkillTool`、`resolve_skill_slash_command`）
 - `src/basalt_agent/todo.py`：内存任务清单组件（`TodoStore`、`TodoWriteTool`、`TodoStopHook`）
 - `src/basalt_agent/models/`：LLM 调用适配器（目前为零第三方依赖的 `OpenAICompatModel`）
 - `src/basalt_agent/tools/`：工具调度层（`ToolHandler`、`create_default_tool_handler`）与基础工具实现（`BashTool`、`ReadFileTool`、`WriteFileTool`、`EditFileTool`、`TodoWriteTool`、`LoadSkillTool`）
-- `src/basalt_agent/cli.py`：命令行入口、`.env` 加载与 `/skills` 交互命令分发
+- `src/basalt_agent/display.py`：零外部依赖的 Claude Code / Codex CLI 风格终端渲染器（`TerminalDisplay`、`DisplayConfig`、实时思考计时 Spinner 与 Markdown 样式）
+- `src/basalt_agent/cli.py`：命令行入口、`.env` 加载、展示参数控制与交互命令分发（`/help`、`/status`、`/thinking`、`/verbose`、`/clear`、`/skills`）
+
+## 终端入口与配置
+
+`basalt` 与 `python -m basalt_agent` 共用 `cli.main()`。`make install-cli` 将虚拟环境中已有的命令链接到 `~/.local/bin`。CLI 独立选择用户配置文件或启动目录配置文件，并将配置快照传入 `OpenAICompatModel.from_env()`。工作区仍由启动目录或 `--cwd` 决定。详见 [ADR-009](decisions/009-user-cli.md)。
+
+## 模型轮次与工具调用
+
+默认提示词引导模型优先利用已有上下文，定向检索相关源码，并在同一轮请求互相独立的工具。CLI 额外说明 Bash 和文件工具共用工作目录。调度器继续按请求顺序执行，每个调用都经过原有 Hook。
+
+`BasaltAgent.run()` 每次调用模型时累加 `steps`，并将每轮返回的 `len(response.tool_calls)` 累加到本次运行的 `AgentResult.tool_call_count`。终端通过 `ModelCallCompletedEvent` 显示每轮数据，通过 `RunCompletedEvent` 显示任务总计。CLI 按返回结果累计会话统计。详见 [ADR-008](decisions/008-tool-use-and-counts.md)。
 
 ## 后续模块演进方向（按需逐步建立）
 

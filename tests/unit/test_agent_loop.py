@@ -7,18 +7,28 @@ from typing import Any
 import pytest
 
 from basalt_agent import (
+    AgentEvent,
     BasaltAgent,
     BashTool,
     HookRegistry,
+    ModelCallCompletedEvent,
+    ModelCallStartedEvent,
     ModelResponse,
     OutputFormatPostToolHook,
     PermissionPreToolHook,
+    RunCompletedEvent,
+    RunStartedEvent,
     SkillLoader,
+    StepStartedEvent,
     StopContext,
     StopDecision,
+    StopHookContinuedEvent,
     TodoStopHook,
     TodoStore,
+    TokenUsage,
     ToolCall,
+    ToolCallCompletedEvent,
+    ToolCallStartedEvent,
     ToolSchema,
     create_default_tool_handler,
     resolve_skill_slash_command,
@@ -55,10 +65,23 @@ def test_stops_immediately_when_no_tool_calls() -> None:
 
     assert result.stop_reason == "completed"
     assert result.steps == 1
+    assert result.tool_call_count == 0
     assert result.content == "direct answer"
     assert [msg["role"] for msg in agent.messages] == ["system", "user", "assistant"]
     assert len(model.calls) == 1
     assert [t.name for t in model.calls[0][1]] == ["bash"]
+
+
+def test_tool_guidance_only_applies_to_default_prompt() -> None:
+    """默认提示引导定向检索与批量请求，调用者自定义的提示保持原样。"""
+    model = FakeModel([ModelResponse(content="ok"), ModelResponse(content="ok")])
+    BasaltAgent(model=model).run("Explain the main loop")
+    BasaltAgent(model=model, system_prompt="Custom rules").run("Explain the main loop")
+
+    default = model.calls[0][0][0]["content"]
+    assert "targeted file or symbol search" in default
+    assert "Batch independent tool calls in one response" in default
+    assert model.calls[1][0][0] == {"role": "system", "content": "Custom rules"}
 
 
 def test_executes_bash_tool_until_model_stops_calling_tools(tmp_path: Path) -> None:
@@ -152,6 +175,7 @@ def test_handles_multiple_tool_calls_in_one_turn() -> None:
     result = agent.run("run two commands")
 
     assert result.steps == 2
+    assert result.tool_call_count == 2
     assert result.content == "both done"
     assert [msg["role"] for msg in agent.messages] == [
         "user",
@@ -192,6 +216,7 @@ def test_recovers_from_unknown_tool_and_parse_error() -> None:
     result = agent.run("try bad calls")
 
     assert result.stop_reason == "completed"
+    assert result.tool_call_count == 2
     assert result.content == "recovered cleanly"
     assert "invalid JSON arguments" in agent.messages[2]["content"]
     assert "unknown tool 'read_file'" in agent.messages[3]["content"]
@@ -217,7 +242,9 @@ def test_enforces_max_steps_guardrail_and_validates_config() -> None:
 
     assert result.stop_reason == "max_steps"
     assert result.steps == 2
+    assert result.tool_call_count == 2
     assert result.content == "still working"
+    assert BasaltAgent(model=model).max_steps == 50
 
     with pytest.raises(ValueError, match="max_steps"):
         BasaltAgent(model=model, max_steps=0)
@@ -335,6 +362,7 @@ def test_hooks_enforce_permissions_normalize_output_and_control_stop(tmp_path: P
 
     assert result.stop_reason == "completed"
     assert result.steps == 4
+    assert result.tool_call_count == 2
     assert result.content == "verified final answer"
     assert not (tmp_path / "a.txt").exists()
     assert "Permission denied" in agent.messages[2]["content"]
@@ -519,3 +547,112 @@ def test_slash_skill_command_expands_into_single_turn_agent_run(tmp_path: Path) 
     assert result.stop_reason == "completed"
     assert "RUN_RUFF_AND_MYPY" in model.calls[0][0][-1]["content"]
     assert "check src/" in model.calls[0][0][-1]["content"]
+
+
+def test_emits_structured_events_and_aggregates_metrics(tmp_path: Path) -> None:
+    """主循环应按确定顺序发射运行事件，并累加思考耗时与 TokenUsage。"""
+    stop_calls = 0
+
+    def nudge_once(ctx: StopContext) -> StopDecision:
+        nonlocal stop_calls
+        stop_calls += 1
+        if stop_calls == 1:
+            return StopDecision.continue_with("Double-check output.")
+        return StopDecision.stop()
+
+    model = FakeModel(
+        [
+            ModelResponse(
+                tool_calls=(
+                    ToolCall(
+                        id="c1",
+                        name="bash",
+                        arguments={"command": "echo ok"},
+                        raw_arguments='{"command": "echo ok"}',
+                    ),
+                ),
+                usage=TokenUsage(100, 20, 120),
+                elapsed_seconds=1.5,
+            ),
+            ModelResponse(
+                content="draft",
+                usage=TokenUsage(80, 10, 90),
+                elapsed_seconds=0.5,
+            ),
+            ModelResponse(
+                content="verified",
+                usage=TokenUsage(90, 15, 105),
+                elapsed_seconds=0.25,
+            ),
+        ]
+    )
+    hooks = HookRegistry(stop=[nudge_once])
+    events: list[AgentEvent] = []
+    agent = BasaltAgent(
+        model=model,
+        tools=[BashTool(cwd=tmp_path)],
+        hooks=hooks,
+        system_prompt=None,
+    )
+
+    result = agent.run("check events", on_event=events.append)
+
+    assert result.stop_reason == "completed"
+    assert result.steps == 3
+    assert result.tool_call_count == 1
+    assert result.thinking_seconds == pytest.approx(2.25)
+    assert result.elapsed_seconds >= 0.0
+    assert result.usage == TokenUsage(270, 45, 315)
+    assert [type(e) for e in events] == [
+        RunStartedEvent,
+        StepStartedEvent,
+        ModelCallStartedEvent,
+        ModelCallCompletedEvent,
+        ToolCallStartedEvent,
+        ToolCallCompletedEvent,
+        StepStartedEvent,
+        ModelCallStartedEvent,
+        ModelCallCompletedEvent,
+        StopHookContinuedEvent,
+        StepStartedEvent,
+        ModelCallStartedEvent,
+        ModelCallCompletedEvent,
+        RunCompletedEvent,
+    ]
+    tool_done = events[5]
+    assert isinstance(tool_done, ToolCallCompletedEvent)
+    assert not tool_done.is_error
+
+
+def test_emits_run_completed_event_on_max_steps() -> None:
+    """触发 max_steps 停机时仍应发射 RunCompletedEvent 并记录累计统计。"""
+    looping_call = ModelResponse(
+        content="partial",
+        tool_calls=(
+            ToolCall(
+                id="c1",
+                name="bash",
+                arguments={"command": "echo hi"},
+                raw_arguments='{"command": "echo hi"}',
+            ),
+        ),
+        usage=TokenUsage(10, 5, 15),
+        elapsed_seconds=0.4,
+    )
+    model = FakeModel([looping_call])
+    events: list[AgentEvent] = []
+    agent = BasaltAgent(
+        model=model,
+        tools=[BashTool()],
+        max_steps=1,
+        event_handler=events.append,
+        system_prompt=None,
+    )
+
+    result = agent.run("hit limit")
+
+    assert result.stop_reason == "max_steps"
+    assert result.thinking_seconds == pytest.approx(0.4)
+    assert result.usage == TokenUsage(10, 5, 15)
+    assert isinstance(events[-1], RunCompletedEvent)
+    assert events[-1].result == result

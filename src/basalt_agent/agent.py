@@ -1,18 +1,37 @@
 """基于全局对话历史（messages）、工具调度器与 Hook 机制的 Agent 主循环。"""
 
+import time
 from collections.abc import Sequence
 
+from basalt_agent.events import (
+    AgentEvent,
+    EventHandler,
+    ModelCallCompletedEvent,
+    ModelCallStartedEvent,
+    RunCompletedEvent,
+    RunStartedEvent,
+    StepStartedEvent,
+    StopHookContinuedEvent,
+    ToolCallCompletedEvent,
+    ToolCallStartedEvent,
+)
 from basalt_agent.hooks import HookRegistry, StopContext
 from basalt_agent.protocols import Model, Tool
 from basalt_agent.skills import SkillLoader
 from basalt_agent.tools.handler import ToolHandler
-from basalt_agent.types import AgentResult, Message
+from basalt_agent.types import AgentResult, Message, TokenUsage
 
+DEFAULT_MAX_STEPS = 50
 DEFAULT_SYSTEM_PROMPT = (
     "You are Basalt, a concise and reliable assistant. "
-    "Use the available tools (such as read_file, write_file, edit_file, bash, and todo_write) "
-    "when you need to inspect or modify files, run commands, or track multi-step tasks, "
-    "and answer directly once no more tool calls are needed."
+    "Use the available tools to inspect or modify files, run commands, or track work as needed.\n"
+    "Reuse current information from the conversation and prior tool results. "
+    "Answer directly once you have enough evidence and have completed the requested work.\n"
+    "For code questions, read the relevant source directly when its location is known. "
+    "Otherwise start with a targeted file or symbol search. "
+    "Avoid routine pwd, ls and find sequences that collect overlapping information.\n"
+    "Batch independent tool calls in one response. "
+    "When a call depends on an earlier result, wait for that result before requesting it."
 )
 
 
@@ -31,9 +50,10 @@ class BasaltAgent:
         tool_handler: ToolHandler | None = None,
         hooks: HookRegistry | None = None,
         skill_loader: SkillLoader | None = None,
+        event_handler: EventHandler | None = None,
         system_prompt: str | None = DEFAULT_SYSTEM_PROMPT,
         messages: list[Message] | None = None,
-        max_steps: int | None = 20,
+        max_steps: int | None = DEFAULT_MAX_STEPS,
     ) -> None:
         if max_steps is not None and max_steps <= 0:
             raise ValueError("max_steps must be positive or None")
@@ -54,6 +74,7 @@ class BasaltAgent:
         )
         self.hooks = hooks if hooks is not None else self.tool_handler.hooks
         self.skill_loader = skill_loader
+        self.event_handler = event_handler
 
         # 支持直接复用外部传入的全局 messages，或在初始化时拼装 system_prompt 与技能索引
         if messages is not None:
@@ -71,11 +92,22 @@ class BasaltAgent:
             else:
                 self.messages = []
 
-    def run(self, prompt: str) -> AgentResult:
+    def run(self, prompt: str, *, on_event: EventHandler | None = None) -> AgentResult:
         """将用户输入追加到全局 `self.messages`，循环执行直至满足hook停止条件。"""
-        self.messages.append({"role": "user", "content": prompt})
+        active_handler = on_event if on_event is not None else self.event_handler
 
+        def emit(event: AgentEvent) -> None:
+            if active_handler is not None:
+                active_handler(event)
+
+        self.messages.append({"role": "user", "content": prompt})
+        emit(RunStartedEvent(prompt=prompt))
+
+        run_start = time.perf_counter()
+        thinking_seconds = 0.0
+        total_usage: TokenUsage | None = None
         steps = 0
+        tool_call_count = 0
         last_content = ""
         while True:
             if self.max_steps is not None and steps >= self.max_steps:
@@ -88,15 +120,42 @@ class BasaltAgent:
                             messages=tuple(self.messages),
                         )
                     )
-                return AgentResult(
+                result = AgentResult(
                     content=last_content,
                     steps=steps,
                     stop_reason="max_steps",
+                    tool_call_count=tool_call_count,
                     messages=self.messages,
+                    elapsed_seconds=time.perf_counter() - run_start,
+                    thinking_seconds=thinking_seconds,
+                    usage=total_usage,
                 )
+                emit(RunCompletedEvent(result=result))
+                return result
 
             steps += 1
+            emit(StepStartedEvent(step=steps, max_steps=self.max_steps))
+            emit(ModelCallStartedEvent(step=steps))
+            model_start = time.perf_counter()
             response = self.model.generate(self.messages, tools=self.tool_handler.schemas)
+            tool_call_count += len(response.tool_calls)
+            model_elapsed = (
+                response.elapsed_seconds
+                if response.elapsed_seconds is not None
+                else (time.perf_counter() - model_start)
+            )
+            thinking_seconds += model_elapsed
+            if response.usage is not None:
+                total_usage = (
+                    response.usage if total_usage is None else total_usage.add(response.usage)
+                )
+            emit(
+                ModelCallCompletedEvent(
+                    step=steps,
+                    response=response,
+                    elapsed_seconds=model_elapsed,
+                )
+            )
             self.messages.append(response.to_assistant_message())
             last_content = response.content or ""
 
@@ -113,17 +172,36 @@ class BasaltAgent:
                     )
                     if not stop_decision.allow_stop:
                         feedback = stop_decision.feedback or ""
+                        emit(StopHookContinuedEvent(step=steps, feedback=feedback))
                         self.messages.append({"role": "user", "content": feedback})
                         continue
-                return AgentResult(
+                result = AgentResult(
                     content=last_content,
                     steps=steps,
                     stop_reason="completed",
+                    tool_call_count=tool_call_count,
                     messages=self.messages,
+                    elapsed_seconds=time.perf_counter() - run_start,
+                    thinking_seconds=thinking_seconds,
+                    usage=total_usage,
                 )
+                emit(RunCompletedEvent(result=result))
+                return result
 
             for call in response.tool_calls:
-                output = self.tool_handler.handle(call, hooks=self.hooks)
+                emit(ToolCallStartedEvent(step=steps, call=call))
+                tool_start = time.perf_counter()
+                output, is_error = self.tool_handler.handle_with_status(call, hooks=self.hooks)
+                tool_elapsed = time.perf_counter() - tool_start
+                emit(
+                    ToolCallCompletedEvent(
+                        step=steps,
+                        call=call,
+                        output=output,
+                        elapsed_seconds=tool_elapsed,
+                        is_error=is_error,
+                    )
+                )
                 self.messages.append(
                     {
                         "role": "tool",

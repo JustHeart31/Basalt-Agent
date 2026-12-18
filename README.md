@@ -43,15 +43,43 @@ python -m pip install -e ".[dev]"
 cp .env.example .env
 ```
 
-在 `.env` 中配置 OpenAI 兼容接口信息后，可直接用内置 `BashTool` 运行最简 Agent Loop：
+在 `.env` 中配置 OpenAI 兼容接口信息。安装后，在已激活的虚拟环境中输入 `basalt` 即可启动交互模式，也可以直接传入单次任务。
 
 ```bash
-# 单次任务（模型不再返回工具调用时自动结束）
-python -m basalt_agent "查看当前目录并总结 pyproject.toml 内容"
-
-# 连续多轮对话（使用全局 messages 保留上下文）
-python -m basalt_agent
+basalt
+basalt "查看当前目录并总结 pyproject.toml 内容"
 ```
+
+### 在任意目录启动
+
+在仓库根目录执行一次以下命令，将启动入口链接到用户命令目录，并复用已配置的 `.env`。如果已有用户配置，可跳过最后两行。
+
+```bash
+make install-cli
+mkdir -p "$HOME/.config/basalt-agent"
+ln -s "$PWD/.env" "$HOME/.config/basalt-agent/.env"
+```
+
+确保 `~/.local/bin` 在 `PATH` 中，之后无需激活虚拟环境。软链接依赖本地仓库和 `.venv`。默认工作区为启动命令的目录，可通过 `basalt --cwd /path/to/project` 指定。
+
+已导出的同名环境变量优先。CLI 使用 `~/.config/basalt-agent/.env`，没有用户配置时才读取启动目录的 `.env`。两个文件不会混用。原有的 `python -m basalt_agent` 入口仍可使用。
+
+### 查看运行统计
+
+终端中每个 `Step` 代表一次模型请求。同一轮可以请求多个工具，Basalt 会按顺序执行，再把结果一起交给模型。例如下面这次任务共请求了两次模型，两个工具都由第一轮发起。
+
+```text
+    • Step 1 · Model 1.8s · 2 tool calls
+    ● Read(src/basalt_agent/agent.py)
+    …
+    ● Read(src/basalt_agent/cli.py)
+    …
+    • Step 2 · Model 2.1s · 0 tool calls
+…
+✓ completed · 2 steps · 2 tool calls · 4.0s (model 3.9s)
+```
+
+`Model` 显示请求往返耗时。工具次数包括失败和被拒绝的请求。交互模式下可用 `/status` 查看会话累计值，单次任务可用 `--quiet` 只看回答。
 
 Python 调用示例：
 
