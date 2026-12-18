@@ -67,6 +67,8 @@ def test_openai_compat_model_generate_formats_request(monkeypatch: pytest.Monkey
     def fake_urlopen(req: request.Request, timeout: float = 0.0) -> FakeHTTPResponse:
         captured["url"] = req.full_url
         captured["timeout"] = timeout
+        captured["user_agent"] = req.get_header("User-agent")
+        captured["accept"] = req.get_header("Accept")
         assert isinstance(req.data, bytes)
         captured["body"] = json.loads(req.data.decode("utf-8"))
         return FakeHTTPResponse(
@@ -97,6 +99,8 @@ def test_openai_compat_model_generate_formats_request(monkeypatch: pytest.Monkey
     resp = model.generate([{"role": "user", "content": "hi"}], tools=[schema])
 
     assert captured["url"] == "https://example.com/v1/chat/completions"
+    assert captured["user_agent"] == "basalt-agent/0.1.0"
+    assert captured["accept"] == "application/json"
     assert captured["body"]["model"] == "gpt-test"
     assert captured["body"]["tools"][0]["function"]["name"] == "bash"
     assert resp.content == "all set"

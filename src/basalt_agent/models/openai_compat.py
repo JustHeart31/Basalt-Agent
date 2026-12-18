@@ -8,17 +8,57 @@ from dataclasses import dataclass
 from typing import Any
 from urllib import error, request
 
-from basalt_agent.types import Message, ModelResponse, ToolCall, ToolSchema
+from basalt_agent.types import Message, ModelResponse, TokenUsage, ToolCall, ToolSchema
 
 
 class ModelError(RuntimeError):
     """模型请求失败或响应格式无法解析时抛出的异常。"""
 
 
-def parse_openai_message(raw_message: dict[str, Any]) -> ModelResponse:
+def _extract_int(mapping: dict[str, Any], *keys: str) -> int | None:
+    """从字典中按优先级提取非布尔的整数值。"""
+    for key in keys:
+        value = mapping.get(key)
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    return None
+
+
+def parse_openai_usage(raw_usage: Any) -> TokenUsage | None:
+    """将 OpenAI 兼容接口返回的 usage 字典解析为 TokenUsage。"""
+    if not isinstance(raw_usage, dict):
+        return None
+    prompt = _extract_int(raw_usage, "prompt_tokens", "input_tokens")
+    completion = _extract_int(raw_usage, "completion_tokens", "output_tokens")
+    total = _extract_int(raw_usage, "total_tokens")
+    if prompt is None and completion is None and total is None:
+        return None
+    prompt_val = prompt or 0
+    completion_val = completion or 0
+    total_val = total if total is not None else prompt_val + completion_val
+    return TokenUsage(
+        prompt_tokens=prompt_val,
+        completion_tokens=completion_val,
+        total_tokens=total_val,
+    )
+
+
+def parse_openai_message(
+    raw_message: dict[str, Any],
+    *,
+    usage: TokenUsage | None = None,
+    elapsed_seconds: float | None = None,
+) -> ModelResponse:
     """将 OpenAI Chat Completions 返回的 message 字典解析为 ModelResponse。"""
     raw_content = raw_message.get("content")
     content = raw_content if isinstance(raw_content, str) else None
+
+    raw_reasoning = raw_message.get("reasoning_content")
+    if not isinstance(raw_reasoning, str) or not raw_reasoning.strip():
+        raw_reasoning = raw_message.get("reasoning")
+    reasoning_content = (
+        raw_reasoning if isinstance(raw_reasoning, str) and raw_reasoning.strip() else None
+    )
 
     raw_calls = raw_message.get("tool_calls") or []
     if not isinstance(raw_calls, list):
@@ -62,7 +102,13 @@ def parse_openai_message(raw_message: dict[str, Any]) -> ModelResponse:
             )
         )
 
-    return ModelResponse(content=content, tool_calls=tuple(parsed_calls))
+    return ModelResponse(
+        content=content,
+        tool_calls=tuple(parsed_calls),
+        reasoning_content=reasoning_content,
+        usage=usage,
+        elapsed_seconds=elapsed_seconds,
+    )
 
 
 def _resolve_endpoint(base_url: str) -> str:
@@ -83,6 +129,7 @@ class OpenAICompatModel:
     timeout_seconds: float = 60.0
     max_retries: int = 2
     temperature: float | None = None
+    user_agent: str = "basalt-agent/0.1.0"
 
     @classmethod
     def from_env(cls) -> "OpenAICompatModel":
@@ -119,22 +166,27 @@ class OpenAICompatModel:
         if self.temperature is not None:
             payload["temperature"] = self.temperature
 
+        started = time.perf_counter()
         data = self._post_json(payload)
+        elapsed = time.perf_counter() - started
         choices = data.get("choices")
         if not isinstance(choices, list) or not choices:
             raise ModelError(f"Unexpected response without choices: {data}")
         message = choices[0].get("message")
         if not isinstance(message, dict):
             raise ModelError(f"Unexpected choice message payload: {choices[0]}")
-        return parse_openai_message(message)
+        usage = parse_openai_usage(data.get("usage"))
+        return parse_openai_message(message, usage=usage, elapsed_seconds=elapsed)
 
     def _post_json(self, payload: dict[str, Any]) -> dict[str, Any]:
         """发送 POST JSON 请求，对限流与临时服务端异常做指数退避重试。"""
         endpoint = _resolve_endpoint(self.base_url)
         body = json.dumps(payload).encode("utf-8")
         headers = {
+            "Accept": "application/json",
             "Content-Type": "application/json",
             "Authorization": f"Bearer {self.api_key}",
+            "User-Agent": self.user_agent,
         }
 
         for attempt in range(self.max_retries + 1):
