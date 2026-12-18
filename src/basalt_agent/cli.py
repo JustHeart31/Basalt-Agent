@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from basalt_agent.agent import DEFAULT_MAX_STEPS, DEFAULT_SYSTEM_PROMPT, BasaltAgent
+from basalt_agent.compaction import CompactionConfig, ContextCompactor
 from basalt_agent.display import ColorMode, DisplayConfig, TerminalDisplay
 from basalt_agent.hooks import (
     HookRegistry,
@@ -135,6 +136,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         todo_store=todo_store,
         skill_loader=active_skill_loader,
     )
+    compactor = ContextCompactor(CompactionConfig(transcript_dir=workspace / ".transcripts"))
     agent = BasaltAgent(
         model=model,
         system_prompt=(
@@ -144,6 +146,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         tool_handler=tool_handler,
         skill_loader=active_skill_loader,
         event_handler=display,
+        compactor=compactor,
         max_steps=args.max_steps,
     )
 

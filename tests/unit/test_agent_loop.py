@@ -10,6 +10,8 @@ from basalt_agent import (
     AgentEvent,
     BasaltAgent,
     BashTool,
+    CompactionConfig,
+    ContextCompactor,
     ContextManager,
     ContextStats,
     HookRegistry,
@@ -693,3 +695,68 @@ def test_agent_uses_context_manager_pipeline_and_records_usage() -> None:
 
     with pytest.raises(ValueError, match="Cannot specify both 'messages' and 'context_manager'"):
         BasaltAgent(model=model, messages=[], context_manager=ctx)
+
+
+def test_agent_loop_with_compactor_offloads_large_tool_output_and_reads_back(
+    tmp_path: Path,
+) -> None:
+    """挂载 ContextCompactor 后，主循环应自动转存超长工具输出并支持模型读回完整内容。"""
+    large_file = tmp_path / "big.txt"
+    secret_tail = "TAIL_MARKER_999"
+    large_content = ("A" * 35_000) + "\n" + secret_tail
+    large_file.write_text(large_content, encoding="utf-8")
+
+    compactor = ContextCompactor(
+        CompactionConfig(
+            transcript_dir=tmp_path / ".transcripts",
+            tool_result_max_chars=30_000,
+            tool_result_offload_min_chars=25_000,
+            tool_result_preview_chars=200,
+        )
+    )
+
+    class _HugeReadTool:
+        @property
+        def schema(self) -> ToolSchema:
+            return ToolSchema(
+                name="huge_read",
+                description="Return huge file text.",
+                parameters={"type": "object"},
+            )
+
+        def execute(self, arguments: dict[str, Any]) -> str:
+            return large_file.read_text(encoding="utf-8")
+
+    model = FakeModel(
+        [
+            ModelResponse(
+                tool_calls=(ToolCall(id="c1", name="huge_read", arguments={}),),
+            ),
+            ModelResponse(content="Saw offloaded preview."),
+        ]
+    )
+    agent = BasaltAgent(
+        model=model,
+        tools=[_HugeReadTool()],
+        compactor=compactor,
+        system_prompt=None,
+    )
+
+    result = agent.run("inspect big file")
+
+    assert result.content == "Saw offloaded preview."
+    # 第二轮模型收到的工具结果已被 Step1 替换为路径 + 预览
+    second_turn_tool_msg = model.calls[1][0][2]["content"]
+    assert "[Tool result offloaded to " in second_turn_tool_msg
+    assert secret_tail not in second_turn_tool_msg
+    # 完整原文已在 .transcripts/ 落盘可回溯
+    saved_files = list((tmp_path / ".transcripts").glob("tool_result_*.txt"))
+    assert len(saved_files) == 1
+    assert saved_files[0].read_text(encoding="utf-8") == large_content
+
+    with pytest.raises(ValueError, match="Cannot specify both 'compactor' and 'context_manager'"):
+        BasaltAgent(
+            model=model,
+            context_manager=ContextManager(),
+            compactor=compactor,
+        )

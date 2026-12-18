@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from basalt_agent.protocols import Model
 from basalt_agent.types import Message, ModelResponse, TokenUsage
 
 
@@ -30,9 +31,22 @@ def _message_char_count(message: Message) -> int:
     return total
 
 
+def estimate_message_tokens(message: Message) -> int:
+    """零外部依赖的单条消息 Token 粗估（按约 4 个字符 1 个 Token 估算）。"""
+    chars = _message_char_count(message)
+    if chars == 0:
+        return 0
+    return max(1, chars // 4)
+
+
+def estimate_messages_chars(messages: Sequence[Message]) -> int:
+    """统计消息序列核心内容字段的总字符数。"""
+    return sum(_message_char_count(msg) for msg in messages)
+
+
 def estimate_messages_tokens(messages: Sequence[Message]) -> int:
     """零外部依赖的轻量 Token 粗估（按约 4 个字符 1 个 Token 估算）。"""
-    total_chars = sum(_message_char_count(msg) for msg in messages)
+    total_chars = estimate_messages_chars(messages)
     if total_chars == 0:
         return 0
     return max(1, total_chars // 4)
@@ -65,6 +79,20 @@ class ContextTransform(Protocol):
         ...
 
 
+class ContextPreparer(Protocol):
+    """上下文压缩器协议：在每轮调模型前原地推进活跃历史上下文。"""
+
+    def prepare(
+        self,
+        messages: list[Message],
+        *,
+        model: Model | None = None,
+        current_user_prompt: str | None = None,
+    ) -> Any:
+        """对活跃 `messages` 执行必要的转存、裁剪或摘要压缩。"""
+        ...
+
+
 class ContextManager:
     """统筹对话历史账本与模型输入视图的最小核心管理器。
 
@@ -81,6 +109,7 @@ class ContextManager:
         messages: list[Message] | None = None,
         transforms: Sequence[ContextTransform] = (),
         token_budget: int | None = None,
+        compactor: ContextPreparer | None = None,
     ) -> None:
         if token_budget is not None and token_budget <= 0:
             raise ValueError("token_budget must be positive or None")
@@ -94,6 +123,7 @@ class ContextManager:
 
         self._transforms: list[ContextTransform] = list(transforms)
         self._token_budget = token_budget
+        self._compactor = compactor
         self._last_prompt_tokens: int | None = None
 
     @property
@@ -110,6 +140,11 @@ class ContextManager:
     def token_budget(self) -> int | None:
         """返回配置的 Token 预算上限。"""
         return self._token_budget
+
+    @property
+    def compactor(self) -> ContextPreparer | None:
+        """返回配置的上下文压缩器。"""
+        return self._compactor
 
     def add_message(self, message: Message) -> None:
         """追加一条原始消息字典到完整历史。"""
@@ -144,7 +179,7 @@ class ContextManager:
 
     def stats(self) -> ContextStats:
         """计算并返回当前完整历史的规模与预算占用快照。"""
-        total_chars = sum(_message_char_count(msg) for msg in self._messages)
+        total_chars = estimate_messages_chars(self._messages)
         estimated = 0 if total_chars == 0 else max(1, total_chars // 4)
         return ContextStats(
             message_count=len(self._messages),
@@ -152,6 +187,21 @@ class ContextManager:
             estimated_tokens=estimated,
             last_prompt_tokens=self._last_prompt_tokens,
             token_budget=self._token_budget,
+        )
+
+    def prepare(
+        self,
+        *,
+        model: Model | None = None,
+        current_user_prompt: str | None = None,
+    ) -> Any:
+        """调用内置压缩器原地推进活跃历史上下文（无压缩器时直接返回 None）。"""
+        if self._compactor is None:
+            return None
+        return self._compactor.prepare(
+            self._messages,
+            model=model,
+            current_user_prompt=current_user_prompt,
         )
 
     def build_messages(self) -> list[Message]:

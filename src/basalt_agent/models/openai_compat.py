@@ -1,5 +1,6 @@
 """零外部依赖的 OpenAI 兼容 Chat Completions 模型适配器。"""
 
+import http.client
 import json
 import os
 import time
@@ -201,9 +202,10 @@ class OpenAICompatModel:
                 retryable = exc.code in {429, 500, 502, 503, 504}
                 if not retryable or attempt == self.max_retries:
                     raise ModelError(f"HTTP {exc.code} from {endpoint}: {err_body}") from exc
-            except error.URLError as exc:
+            except (error.URLError, http.client.HTTPException, TimeoutError) as exc:
                 if attempt == self.max_retries:
-                    raise ModelError(f"Request to {endpoint} failed: {exc.reason}") from exc
+                    reason = exc.reason if isinstance(exc, error.URLError) else exc
+                    raise ModelError(f"Request to {endpoint} failed: {reason}") from exc
             time.sleep(2**attempt)
 
         raise ModelError(f"Request to {endpoint} failed after retries")

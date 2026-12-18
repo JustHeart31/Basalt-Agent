@@ -30,6 +30,7 @@ trajectories/
 runs/
 logs/
 *.traj.json
+.transcripts/
 
 # OS & editor files
 .DS_Store

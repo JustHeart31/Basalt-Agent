@@ -1,7 +1,9 @@
 """OpenAICompatModel 消息解析与请求组装的离线单元测试。"""
 
+import http.client
 import io
 import json
+import time
 from typing import Any
 from urllib import request
 
@@ -203,3 +205,25 @@ def test_openai_compat_model_generate_records_usage_and_elapsed(
     assert resp.usage == TokenUsage(50, 12, 62)
     assert resp.elapsed_seconds is not None
     assert resp.elapsed_seconds >= 0.0
+
+
+def test_openai_compat_model_retries_remote_disconnected_and_wraps_model_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """遇到 RemoteDisconnected 等瞬时连接异常时应重试，耗尽后包装为 ModelError。"""
+    attempts = 0
+
+    def always_disconnect(req: request.Request, timeout: float = 0.0) -> object:
+        nonlocal attempts
+        del req, timeout
+        attempts += 1
+        raise http.client.RemoteDisconnected("Remote end closed connection without response")
+
+    monkeypatch.setattr(request, "urlopen", always_disconnect)
+    monkeypatch.setattr(time, "sleep", lambda _sec: None)
+
+    model = OpenAICompatModel(model="test-model", api_key="sk-test", max_retries=2)
+    with pytest.raises(ModelError, match="Remote end closed connection"):
+        model.generate([{"role": "user", "content": "hi"}])
+
+    assert attempts == 3

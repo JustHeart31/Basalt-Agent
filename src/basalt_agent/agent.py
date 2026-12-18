@@ -3,7 +3,7 @@
 import time
 from collections.abc import Sequence
 
-from basalt_agent.context import ContextManager
+from basalt_agent.context import ContextManager, ContextPreparer
 from basalt_agent.events import (
     AgentEvent,
     EventHandler,
@@ -53,6 +53,7 @@ class BasaltAgent:
         skill_loader: SkillLoader | None = None,
         event_handler: EventHandler | None = None,
         context_manager: ContextManager | None = None,
+        compactor: ContextPreparer | None = None,
         system_prompt: str | None = DEFAULT_SYSTEM_PROMPT,
         messages: list[Message] | None = None,
         max_steps: int | None = DEFAULT_MAX_STEPS,
@@ -70,6 +71,8 @@ class BasaltAgent:
             raise ValueError("Cannot specify hooks on both 'tool_handler' and 'BasaltAgent'")
         if context_manager is not None and messages is not None:
             raise ValueError("Cannot specify both 'messages' and 'context_manager'")
+        if context_manager is not None and compactor is not None:
+            raise ValueError("Cannot specify both 'compactor' and 'context_manager'")
 
         self.model = model
         self.max_steps = max_steps
@@ -98,6 +101,7 @@ class BasaltAgent:
             self.context_manager = ContextManager(
                 system_prompt=combined_prompt,
                 messages=messages,
+                compactor=compactor,
             )
 
     @property
@@ -150,6 +154,7 @@ class BasaltAgent:
             emit(StepStartedEvent(step=steps, max_steps=self.max_steps))
             emit(ModelCallStartedEvent(step=steps))
             model_start = time.perf_counter()
+            self.context_manager.prepare(model=self.model, current_user_prompt=prompt)
             model_messages = self.context_manager.build_messages()
             response = self.model.generate(model_messages, tools=self.tool_handler.schemas)
             tool_call_count += len(response.tool_calls)

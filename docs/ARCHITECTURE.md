@@ -18,7 +18,12 @@
 - `src/basalt_agent/types.py`：核心数据结构（`Message`、`ToolSchema`、`ToolCall`、`TokenUsage`、`ModelResponse`、`AgentResult`）
 - `src/basalt_agent/protocols.py`：抽象接口契约（`Model`、`Tool`）
 - `src/basalt_agent/events.py`：运行期结构化事件契约（`AgentEvent`、`EventHandler` 及各类步骤/模型/工具/停止事件）
-- `src/basalt_agent/context.py`：上下文统筹骨架（`ContextManager`、`ContextStats`、`ContextTransform`、`estimate_messages_tokens`），隔离原始对话账本与模型输入视图
+- `src/basalt_agent/context.py`：上下文统筹骨架（`ContextManager`、`ContextStats`、`ContextTransform`、`ContextPreparer`、`estimate_message_tokens`、`estimate_messages_chars`、`estimate_messages_tokens`），隔离活跃上下文推进与视图编译
+- `src/basalt_agent/compaction.py`：四步渐进式上下文压缩引擎（`CompactionConfig`、`ContextCompactor`、`apply_tool_result_budget`、`snip_compact`、`micro_compact`、`compact_history`）
+- `src/basalt_agent/memory/`：短期上下文压缩与轨迹效率指标体系
+  - `threshold.py`：软/硬双阈值压缩变换器（`ThresholdCompactionTransform`、`ThresholdCompactionConfig`、`ExtractiveSummarizer`、`ModelSummarizer`）
+  - `clm.py`：论文 Context Language Models（CLM）上下文即文件双向同步管理器（`CLMContextManager`、`CLMConfig`、`sanitize_openai_messages`）
+  - `metrics.py`：Prefix-Reuse FLOPs 估算与轨迹采集器（`ModelFlopProfile`、`TrajectoryTracker`、`TrackingModel`）
 - `src/basalt_agent/agent.py`：基于 `ContextManager`、`ToolHandler`、`HookRegistry` 与事件发射的主控循环（`BasaltAgent`）
 - `src/basalt_agent/hooks.py`：生命周期 Hook 协议、调度器（`HookRegistry`）与内置检查器（`PermissionPreToolHook`、`OutputFormatPostToolHook`）
 - `src/basalt_agent/skills.py`：渐进式技能索引、按需加载器与 Slash Command 解析（`SkillLoader`、`SkillMetadata`、`LoadSkillTool`、`resolve_skill_slash_command`）
@@ -26,7 +31,8 @@
 - `src/basalt_agent/models/`：LLM 调用适配器（目前为零第三方依赖的 `OpenAICompatModel`）
 - `src/basalt_agent/tools/`：工具调度层（`ToolHandler`、`create_default_tool_handler`）与基础工具实现（`BashTool`、`ReadFileTool`、`WriteFileTool`、`EditFileTool`、`TodoWriteTool`、`LoadSkillTool`）
 - `src/basalt_agent/display.py`：零外部依赖的 Claude Code / Codex CLI 风格终端渲染器（`TerminalDisplay`、`DisplayConfig`、实时思考计时 Spinner 与 Markdown 样式）
-- `src/basalt_agent/cli.py`：命令行入口、`.env` 加载、展示参数控制与交互命令分发（`/help`、`/status`、`/thinking`、`/verbose`、`/clear`、`/skills`）
+- `src/basalt_agent/cli.py`：命令行入口、`.env` 加载、展示参数控制、工作区 `.transcripts/` 压缩装配与交互命令分发（`/help`、`/status`、`/thinking`、`/verbose`、`/clear`、`/skills`）
+- `evals/context_comparison/`：双阈值压缩 vs 论文 CLM 对比评测套件（支持 `offline` 确定性验证与 `live` 真实模型实测）
 
 ## 终端入口与配置
 
