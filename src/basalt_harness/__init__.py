@@ -1,4 +1,4 @@
-"""basalt_harness：从零构建、稳健且可扩展的 AI Agent 仓库。"""
+"""BasaltHarness 提供智能体主循环、工具调度、上下文管理与评测接口。"""
 
 __version__ = "0.1.0"
 

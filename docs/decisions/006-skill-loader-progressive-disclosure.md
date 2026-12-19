@@ -5,7 +5,7 @@
 
 ## 背景与思路
 
-当 Agent 挂载的领域技能（Skill）增多时，将所有技能的完整说明全部塞入 System Prompt 会迅速消耗上下文窗口并稀释模型注意力。采用渐进式披露（Progressive Disclosure）：
+技能数量增多时，将所有技能正文放入系统提示词会占用大量上下文。BasaltHarness 因此按需加载技能。
 1. 启动时仅在 System Prompt 中注入每个技能的 `skill_id`、`description` 与存储 `path` 作为轻量目录索引。
 2. 当模型判断任务命中某项技能时，再按需查询加载完整正文。
 

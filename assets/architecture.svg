@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="348" viewBox="0 0 880 348" role="img" aria-labelledby="title desc">
-  <title id="title">BasaltHarness 分层可扩展架构</title>
-  <desc id="desc">BasaltAgent 核心控制层通过清晰契约调度模型/记忆层与工具/沙箱层，并将显式状态与运行轨迹持久化以便离线测试与机制演进。</desc>
+  <title id="title">BasaltHarness 运行架构</title>
+  <desc id="desc">BasaltHarness 用上下文构建模型请求，检查并执行工具调用，将结果写回上下文，再根据任务状态判断是否继续。</desc>
   <style>
     text { text-anchor: middle; fill: #192338; font: 16px "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif }
     .code { font: bold 18px "SFMono-Regular", Consolas, "Liberation Mono", monospace }
@@ -20,7 +20,7 @@
     <use href="#tick" x="23" y="325"/><use href="#tick" x="857" y="325"/>
   </g>
 
-  <!-- State & Trajectory stack -->
+  <!-- Context and task state -->
   <g class="ink" transform="translate(440 275) scale(.56)">
     <use href="#paper" y="20" fill="#192338"/>
     <use href="#paper" y="9" fill="#93c5fd"/>
@@ -29,7 +29,7 @@
     <path d="M-31-14l30 14m-21-19 38 18m-29-23L25-6" stroke="#2563eb" stroke-width="3"/>
   </g>
 
-  <!-- Left: Model & Memory -->
+  <!-- Left: Model adapter -->
   <g class="ink" transform="translate(128 96)">
     <g stroke-width="2.5">
       <use href="#pins"/><use href="#pins" transform="scale(-1 1)"/>
@@ -43,7 +43,7 @@
     <path d="M-13-12L0-18 13-12 0-6Z" stroke="#fff"/>
   </g>
 
-  <!-- Right: Tools & Environment -->
+  <!-- Right: Tools and hooks -->
   <g class="ink" transform="translate(752 95)">
     <path d="M-50-27L-39-34 51-48V19L40 26-50 40Z" fill="#bfdbfe"/>
     <path d="M40-41L51-48V19L40 26Z" fill="#60a5fa"/>
@@ -55,7 +55,7 @@
     </g>
   </g>
 
-  <!-- Center: BasaltAgent Core (hexagonal column motif) -->
+  <!-- Center: BasaltHarness (hexagonal column motif) -->
   <g class="ink" transform="translate(440 94)">
     <!-- Outer brackets -->
     <path d="M-30-42L-58-24V22L-30 40" stroke="#192338" stroke-width="7" fill="none"/>
@@ -80,23 +80,23 @@
     <path d="M205 111H362M675 111H518" stroke-dasharray="5 5"/>
     <path d="M353 105l9 6-9 6m174-12-9 6 9 6"/>
   </g>
-  <text x="284" y="60" class="call">model + memory</text>
-  <text x="596" y="60" class="call">tool / env</text>
-  <text x="284" y="137" class="detail">决策与上下文</text>
-  <text x="596" y="137" class="detail">执行结果与状态</text>
+  <text x="284" y="60" class="call">messages + tools</text>
+  <text x="596" y="60" class="call">tool calls</text>
+  <text x="284" y="137" class="detail">回复与工具请求</text>
+  <text x="596" y="137" class="detail">工具执行结果</text>
 
-  <text class="code" x="128" y="174">Models &amp; Memory</text>
-  <text class="code" x="440" y="174" style="font-size:21px;fill:#1d4ed8">BasaltAgent</text>
-  <text class="code" x="752" y="174">Tools &amp; Sandbox</text>
-  <text x="128" y="201" class="detail">模型适配与长短期记忆</text>
-  <text x="440" y="201" class="detail">多机制稳健咬合编排</text>
-  <text x="752" y="201" class="detail">工具协议与安全沙箱</text>
+  <text class="code" x="128" y="174">Model Adapter</text>
+  <text class="code" x="440" y="174" style="font-size:21px;fill:#1d4ed8">BasaltHarness</text>
+  <text class="code" x="752" y="174">Tools &amp; Hooks</text>
+  <text x="128" y="201" class="detail">模型请求与响应解析</text>
+  <text x="440" y="201" class="detail">主循环与停止判断</text>
+  <text x="752" y="201" class="detail">权限检查与工具调度</text>
 
   <g class="flow">
     <path d="M390 276H289q-15 0-15-15v-56q0-15 15-15h56m-9-6 9 6-9 6"/>
     <path d="M535 190h56q15 0 15 15v56q0 15-15 15H490m9-6-9 6 9 6"/>
   </g>
-  <text x="339" y="260" class="detail">读取状态</text>
-  <text x="541" y="260" class="detail">记录轨迹</text>
-  <text class="code" x="440" y="323">State · Guardrails · Trajectory</text>
+  <text x="339" y="260" class="detail">构建输入</text>
+  <text x="541" y="260" class="detail">写回消息</text>
+  <text class="code" x="440" y="323">Context · Task State</text>
 </svg>

@@ -5,10 +5,10 @@
 
 ## 背景与思路
 
-在搭建好 `ContextManager` 统筹骨架后，需要引入真正控制上下文体积的四步渐进式压缩流水线，在长任务中防止窗口溢出并持续保持当前目标与进行中工作的聚焦：
+BasaltHarness 的 CLI 默认将 `ContextCompactor` 接入 `ContextManager`。四步压缩控制长任务中的上下文规模，并优先保留用户约束和当前目标。
 1. **每轮固定执行**：Step 1（`tool_result_budget`）与 Step 2（`snip_compact`）。
 2. **超阈值按需触发**：Step 3（`micro_compact`）与 Step 4（`compact_history`）。
-3. **无损可回溯**：任何转存、裁剪或替换前，均先将完整记录持久化至 `.transcripts/`。
+3. **压缩前归档**。压缩器将收到的待替换内容保存在 `.transcripts/`。工具或 Hook 在此前已截断的内容无法通过归档恢复。
 
 ## 决策方案
 

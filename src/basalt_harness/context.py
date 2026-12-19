@@ -1,4 +1,4 @@
-"""上下文工程统筹骨架：将原始对话账本与发给模型的上下文视图解耦。"""
+"""BasaltHarness 的上下文管理接口，负责维护活跃消息并构建模型输入。"""
 
 import json
 from collections.abc import Sequence
@@ -95,12 +95,10 @@ class ContextPreparer(Protocol):
 
 
 class ContextManager:
-    """统筹对话历史账本与模型输入视图的最小核心管理器。
+    """管理活跃消息、置顶约束和上下文预算统计。
 
-    设计目标：
-    1. 原始 `messages` 作为完整事实账本，仅追加不被加工管线破坏。
-    2. 每次调用模型前通过 `build_messages()` 依次运行 `ContextTransform` 管线生成模型视图。
-    3. 统计上下文规模与预算占用率，为后续裁剪/压缩/记忆召回策略提供统一观测基座。
+    `prepare()` 允许已配置的压缩器原地更新消息列表。
+    `build_messages()` 按顺序对消息字典的浅拷贝应用变换，生成本轮模型输入。
     """
 
     def __init__(
@@ -133,7 +131,7 @@ class ContextManager:
 
     @property
     def messages(self) -> list[Message]:
-        """返回底层完整对话历史列表引用。"""
+        """返回活跃消息列表的引用。"""
         return self._messages
 
     @property
@@ -165,7 +163,7 @@ class ContextManager:
             self._pinned_constraints.append(cleaned)
 
     def add_message(self, message: Message) -> None:
-        """追加一条原始消息字典到完整历史。"""
+        """向活跃消息列表追加一条消息。"""
         self._messages.append(message)
 
     def add_user(self, content: str) -> None:
@@ -196,7 +194,7 @@ class ContextManager:
             self._last_prompt_tokens = usage.prompt_tokens
 
     def stats(self) -> ContextStats:
-        """计算并返回当前完整历史的规模与预算占用快照。"""
+        """计算活跃消息的规模与预算占用快照。"""
         total_chars = estimate_messages_chars(self._messages)
         estimated = 0 if total_chars == 0 else max(1, total_chars // 4)
         return ContextStats(
@@ -224,7 +222,7 @@ class ContextManager:
         )
 
     def build_messages(self) -> list[Message]:
-        """在不修改原始历史的前提下，经由 Transform 管线编译本次发给模型的消息列表。"""
+        """浅拷贝活跃消息字典，依次应用变换并返回本轮模型输入。"""
         working: list[Message] = [dict(msg) for msg in self._messages]
         if not self._transforms:
             return working

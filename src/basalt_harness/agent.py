@@ -1,4 +1,4 @@
-"""基于全局对话历史（messages）、工具调度器与 Hook 机制的 Agent 主循环。"""
+"""BasaltHarness 主循环，负责调度上下文管理器、模型、工具和 Hook。"""
 
 import time
 from collections.abc import Sequence
@@ -37,7 +37,7 @@ DEFAULT_SYSTEM_PROMPT = (
 
 
 class BasaltAgent:
-    """以共享全局 `messages` 列表驱动的 Agent Loop。
+    """使用 `ContextManager` 构建每轮模型输入并调度工具的 Agent Loop。
 
     终止条件：当模型返回结果不再包含任何工具调用时触发 StopHook，允许停止则自然结束；
     同时提供 `max_steps` 上限作为不可绕过的防死循环安全护栏。
@@ -106,7 +106,7 @@ class BasaltAgent:
 
     @property
     def messages(self) -> list[Message]:
-        """返回完整对话历史列表（透传自 ContextManager，保持向后兼容）。"""
+        """返回 ContextManager 持有的消息列表，启用压缩器时内容可能被原地更新。"""
         return self.context_manager.messages
 
     def run(self, prompt: str, *, on_event: EventHandler | None = None) -> AgentResult:

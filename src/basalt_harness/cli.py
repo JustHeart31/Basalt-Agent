@@ -1,4 +1,4 @@
-"""BasaltAgent 命令行入口。"""
+"""BasaltHarness 命令行入口。"""
 
 import argparse
 import contextlib
@@ -54,7 +54,7 @@ def _parse_color_mode(raw: str) -> ColorMode:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """加载环境配置并启动配置好默认工具集、Hook 与终端展示器的 BasaltAgent。"""
-    parser = argparse.ArgumentParser(description="使用基础工具集运行 BasaltAgent。")
+    parser = argparse.ArgumentParser(description="启动 BasaltHarness 交互会话或执行单次任务。")
     parser.add_argument("prompt", nargs="?", help="单次运行的任务指令；留空则进入交互对话模式。")
     parser.add_argument(
         "--max-steps",
