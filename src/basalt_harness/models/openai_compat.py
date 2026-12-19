@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib import error, request
 
-from basalt_agent.types import Message, ModelResponse, TokenUsage, ToolCall, ToolSchema
+from basalt_harness.types import Message, ModelResponse, TokenUsage, ToolCall, ToolSchema
 
 
 class ModelError(RuntimeError):
@@ -130,7 +130,7 @@ class OpenAICompatModel:
     timeout_seconds: float = 60.0
     max_retries: int = 2
     temperature: float | None = None
-    user_agent: str = "basalt-agent/0.1.0"
+    user_agent: str = "basalt-harness/0.1.0"
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "OpenAICompatModel":
@@ -140,9 +140,9 @@ class OpenAICompatModel:
         if not api_key:
             raise ModelError("OPENAI_API_KEY is not set.")
 
-        model = (env.get("BASALT_AGENT_MODEL") or env.get("OPENAI_MODEL") or "").strip()
+        model = (env.get("BASALT_HARNESS_MODEL") or env.get("OPENAI_MODEL") or "").strip()
         if not model:
-            raise ModelError("BASALT_AGENT_MODEL (or OPENAI_MODEL) is not set.")
+            raise ModelError("BASALT_HARNESS_MODEL (or OPENAI_MODEL) is not set.")
 
         base_url = (
             env.get("OPENAI_BASE_URL") or env.get("OPENAI_API_BASE") or "https://api.openai.com/v1"

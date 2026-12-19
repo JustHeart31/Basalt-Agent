@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from basalt_agent import BashTool
+from basalt_harness import BashTool
 
 
 def test_runs_command_and_captures_stdout(tmp_path: Path) -> None:

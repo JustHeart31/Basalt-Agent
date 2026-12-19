@@ -6,9 +6,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from basalt_agent.context import estimate_message_tokens, estimate_messages_tokens
-from basalt_agent.protocols import Model
-from basalt_agent.types import Message, ModelResponse, TokenUsage, ToolSchema
+from basalt_harness.context import estimate_message_tokens, estimate_messages_tokens
+from basalt_harness.protocols import Model
+from basalt_harness.types import Message, ModelResponse, TokenUsage, ToolSchema
 
 MessageKey = tuple[str, str, str, str]
 CallRole = Literal["agent", "summarizer"]

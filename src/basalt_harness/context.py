@@ -5,8 +5,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from basalt_agent.protocols import Model
-from basalt_agent.types import Message, ModelResponse, TokenUsage
+from basalt_harness.protocols import Model
+from basalt_harness.types import Message, ModelResponse, TokenUsage
 
 
 def _stringify_value(value: Any) -> str:

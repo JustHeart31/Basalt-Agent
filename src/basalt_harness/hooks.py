@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from basalt_agent.types import Message, StopReason, ToolCall
+from basalt_harness.types import Message, StopReason, ToolCall
 
 DEFAULT_BLOCKED_BASH_PATTERNS: tuple[str, ...] = (
     r"\brm\s+-[^\n]*(?:rf|fr)[^\n]*\s+/(?:\s|$)",

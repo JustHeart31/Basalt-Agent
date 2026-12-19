@@ -12,7 +12,7 @@
 
 ## 决策方案
 
-1. **统一配置与状态推进（`src/basalt_agent/compaction.py` + `context.py`）**：
+1. **统一配置与状态推进（`src/basalt_harness/compaction.py` + `context.py`）**：
    - 在 `ContextManager` 上增加 `compactor` 与 `prepare(model=..., current_user_prompt=...)`：每轮请求模型前先原地推进活跃上下文，避免“只压缩临时副本导致下一轮重复触发摘要与落盘”。
    - 所有阈值集中于 `CompactionConfig`，便于按模型与场景随时调整；默认阈值设为兼顾 64K 窗口安全边界与 128K+ 注意力高质量区的平衡点（`tool_result_max_chars=40_000`、`context_char_limit=160_000`、`summary_max_input_chars=100_000`）；工具自身默认截断阈值（12,000）暂保持不变以兼容现有工具契约。
 2. **四步压缩策略（适配 OpenAI 消息格式）**：

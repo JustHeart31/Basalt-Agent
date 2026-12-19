@@ -2,7 +2,7 @@
 
 import pytest
 
-from basalt_agent import StopContext, TodoItem, TodoStopHook, TodoStore, TodoWriteTool
+from basalt_harness import StopContext, TodoItem, TodoStopHook, TodoStore, TodoWriteTool
 
 
 def test_todo_store_replace_summary_and_constraints() -> None:

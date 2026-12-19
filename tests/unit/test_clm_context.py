@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from pathlib import Path
 
-from basalt_agent import (
+from basalt_harness import (
     BasaltAgent,
     BashTool,
     CLMConfig,
@@ -16,7 +16,7 @@ from basalt_agent import (
     sanitize_openai_messages,
     serialize_messages_to_context_file,
 )
-from basalt_agent.types import Message
+from basalt_harness.types import Message
 
 
 class _RecordingScriptedModel:

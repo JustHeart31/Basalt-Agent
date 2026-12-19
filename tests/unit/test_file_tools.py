@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from basalt_agent import EditFileTool, ReadFileTool, WriteFileTool
+from basalt_harness import EditFileTool, ReadFileTool, WriteFileTool
 
 
 def test_read_file_reads_lines_range_and_respects_limits(tmp_path: Path) -> None:

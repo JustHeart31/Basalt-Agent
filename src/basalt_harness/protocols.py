@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from typing import Any, Protocol
 
-from basalt_agent.types import Message, ModelResponse, ToolSchema
+from basalt_harness.types import Message, ModelResponse, ToolSchema
 
 
 class Model(Protocol):

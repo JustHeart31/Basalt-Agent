@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from basalt_agent import (
+from basalt_harness import (
     BasaltAgent,
     ContextManager,
     ExtractiveSummarizer,
@@ -16,7 +16,7 @@ from basalt_agent import (
     TokenUsage,
     ToolSchema,
 )
-from basalt_agent.types import Message
+from basalt_harness.types import Message
 
 
 class _SpySummarizer:
@@ -213,7 +213,7 @@ def test_model_summarizer_falls_back_to_extractive_on_error() -> None:
     assert "NEEDLE code=ALPHA77" in out
 
 
-def test_threshold_compaction_end_to_end_with_basalt_agent() -> None:
+def test_threshold_compaction_end_to_end_with_basalt_harness() -> None:
     """与 BasaltAgent 集成时，模型看到压缩后视图，同时完整历史保持不变。"""
     spy = _SpySummarizer(reply="PRESERVED_FACT=XYZ")
     transform = ThresholdCompactionTransform(

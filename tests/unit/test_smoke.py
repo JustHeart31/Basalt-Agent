@@ -1,6 +1,6 @@
 """基础包导入与版本号冒烟测试。"""
 
-from basalt_agent import __version__
+from basalt_harness import __version__
 
 
 def test_package_version_is_non_empty() -> None:

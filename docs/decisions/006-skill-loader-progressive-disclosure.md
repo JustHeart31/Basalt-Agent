@@ -11,7 +11,7 @@
 
 ## 决策方案
 
-1. **轻量元数据索引与按需读盘（`src/basalt_agent/skills.py`）**：
+1. **轻量元数据索引与按需读盘（`src/basalt_harness/skills.py`）**：
    - `SkillMetadata` 仅记录 `skill_id`、`description` 与解析后的 `path`，不在内存中缓存正文。
    - `SkillLoader` 支持扫描多个技能目录，兼容 `<dir>/<name>/SKILL.md` 与 `<dir>/<name>.md`（忽略 `README.md`），采用零第三方依赖的简易 `---` frontmatter 解析提取元数据，并拒绝重复 `skill_id`。
    - `render_prompt_section()` 仅输出 `skill_id`、`description` 与 `path` 索引及调用提示，绝不泄漏正文。

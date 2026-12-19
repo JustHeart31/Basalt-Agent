@@ -2,9 +2,9 @@
 
 from collections.abc import Sequence
 
-from basalt_agent.hooks import HookRegistry, PostToolContext, PreToolContext
-from basalt_agent.protocols import Tool
-from basalt_agent.types import ToolCall, ToolSchema
+from basalt_harness.hooks import HookRegistry, PostToolContext, PreToolContext
+from basalt_harness.protocols import Tool
+from basalt_harness.types import ToolCall, ToolSchema
 
 
 class ToolHandler:

@@ -1,9 +1,9 @@
-"""basalt_agent：从零构建、稳健且可扩展的 AI Agent 仓库。"""
+"""basalt_harness：从零构建、稳健且可扩展的 AI Agent 仓库。"""
 
 __version__ = "0.1.0"
 
-from basalt_agent.agent import DEFAULT_MAX_STEPS, DEFAULT_SYSTEM_PROMPT, BasaltAgent
-from basalt_agent.compaction import (
+from basalt_harness.agent import DEFAULT_MAX_STEPS, DEFAULT_SYSTEM_PROMPT, BasaltAgent
+from basalt_harness.compaction import (
     CompactionConfig,
     CompactionReport,
     ContextCompactor,
@@ -12,7 +12,7 @@ from basalt_agent.compaction import (
     micro_compact,
     snip_compact,
 )
-from basalt_agent.context import (
+from basalt_harness.context import (
     ContextManager,
     ContextPreparer,
     ContextStats,
@@ -21,8 +21,8 @@ from basalt_agent.context import (
     estimate_messages_chars,
     estimate_messages_tokens,
 )
-from basalt_agent.display import ColorMode, DisplayConfig, TerminalDisplay
-from basalt_agent.events import (
+from basalt_harness.display import ColorMode, DisplayConfig, TerminalDisplay
+from basalt_harness.events import (
     AgentEvent,
     EventHandler,
     ModelCallCompletedEvent,
@@ -34,7 +34,7 @@ from basalt_agent.events import (
     ToolCallCompletedEvent,
     ToolCallStartedEvent,
 )
-from basalt_agent.hooks import (
+from basalt_harness.hooks import (
     HookRegistry,
     OutputFormatPostToolHook,
     PermissionPreToolHook,
@@ -48,7 +48,7 @@ from basalt_agent.hooks import (
     StopDecision,
     StopHook,
 )
-from basalt_agent.memory import (
+from basalt_harness.memory import (
     QWEN3_6_27B_PROFILE,
     CLMConfig,
     CLMContextManager,
@@ -70,9 +70,9 @@ from basalt_agent.memory import (
     sanitize_openai_messages,
     serialize_messages_to_context_file,
 )
-from basalt_agent.models import ModelError, OpenAICompatModel
-from basalt_agent.protocols import Model, Tool
-from basalt_agent.skills import (
+from basalt_harness.models import ModelError, OpenAICompatModel
+from basalt_harness.protocols import Model, Tool
+from basalt_harness.skills import (
     LoadSkillTool,
     SkillLoader,
     SkillMetadata,
@@ -80,8 +80,8 @@ from basalt_agent.skills import (
     SlashSkillResolution,
     resolve_skill_slash_command,
 )
-from basalt_agent.todo import TodoItem, TodoStatus, TodoStopHook, TodoStore, TodoWriteTool
-from basalt_agent.tools import (
+from basalt_harness.todo import TodoItem, TodoStatus, TodoStopHook, TodoStore, TodoWriteTool
+from basalt_harness.tools import (
     BashTool,
     EditFileTool,
     ReadFileTool,
@@ -89,7 +89,7 @@ from basalt_agent.tools import (
     WriteFileTool,
     create_default_tool_handler,
 )
-from basalt_agent.types import (
+from basalt_harness.types import (
     AgentResult,
     Message,
     ModelResponse,

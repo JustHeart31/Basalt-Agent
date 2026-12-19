@@ -12,16 +12,16 @@
 
 ## 决策方案
 
-1. **轨迹算力与前缀缓存指标（`src/basalt_agent/memory/metrics.py`）**：
+1. **轨迹算力与前缀缓存指标（`src/basalt_harness/memory/metrics.py`）**：
    - 按论文 Appendix C 公式 (7)–(9) 实现 `ModelFlopProfile`（内置 `QWEN3_6_27B_PROFILE`）、`compute_turn_flops()`、`compute_prefix_reuse_tokens()`、`TrajectoryTracker` 与透明代理 `TrackingModel`。
    - 将主循环调用（`role="agent"`）与硬阈值摘要器调用（`role="summarizer"`）分别记录并汇总，避免摘要请求污染主对话前缀缓存统计，同时真实计入总 Token 与总 FLOPs。
-2. **双阈值压缩变换器（`src/basalt_agent/memory/threshold.py`）**：
+2. **双阈值压缩变换器（`src/basalt_harness/memory/threshold.py`）**：
    - `ThresholdCompactionTransform` 实现 `ContextTransform` 协议，无侵入接入 `ContextManager` 管线。
    - **关键边界处理**：
      - 检查点缓存（`_compacted_until` + `_compacted_summary`）：硬压缩后在后续轮次直接复用检查点，避免因原始账本持续超预算而每轮重复触发重摘要。
      - 原子工具调用组保护（`_find_safe_protected_start`）：绝不在 `assistant(tool_calls)` 与其 `tool` 观察消息之间切分。
      - 提供 `ExtractiveSummarizer`（离线确定性抽取及失败兜底）与 `ModelSummarizer`（调用大模型生成 Codex 风格保留精确标识的摘要）。
-3. **CLM 双向同步上下文管理器（`src/basalt_agent/memory/clm.py`）**：
+3. **CLM 双向同步上下文管理器（`src/basalt_harness/memory/clm.py`）**：
    - `CLMContextManager` 继承自 `ContextManager`：父类 `self._messages` 依然作为只追加原始事实账本；子类维护 `self._live_messages` 并与 `CLMConfig.context_file` 通过 SHA-256 变更检测双向同步。
    - 提供 `sanitize_openai_messages()`，在模型对上下文文件执行任意删除/重排/自创角色（如 `role=notes`）后自动修复缺失配对的 `tool_calls` 或孤立 `tool` 消息，确保 OpenAI 兼容接口恒合法。
    - 支持上下文占用读数注入（`[context: ~X/Y tokens (Z%)]`）与接近预算提醒（`reminder_margin_tokens`），以及通过 `extra_skill_instruction` 进行论文 Section 4.2 的自然语言策略引导。

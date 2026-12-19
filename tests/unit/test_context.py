@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from basalt_agent import (
+from basalt_harness import (
     ContextManager,
     ContextStats,
     Model,
@@ -13,7 +13,7 @@ from basalt_agent import (
     ToolCall,
     estimate_messages_tokens,
 )
-from basalt_agent.types import Message
+from basalt_harness.types import Message
 
 
 def test_context_manager_init_and_message_appending() -> None:

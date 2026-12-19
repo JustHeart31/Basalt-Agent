@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from basalt_agent import cli
-from basalt_agent.display import (
+from basalt_harness import cli
+from basalt_harness.display import (
     DisplayConfig,
     Style,
     TerminalDisplay,
@@ -21,7 +21,7 @@ from basalt_agent.display import (
     resolve_color_enabled,
     summarize_tool_call,
 )
-from basalt_agent.events import (
+from basalt_harness.events import (
     ModelCallCompletedEvent,
     ModelCallStartedEvent,
     RunCompletedEvent,
@@ -29,8 +29,15 @@ from basalt_agent.events import (
     ToolCallCompletedEvent,
     ToolCallStartedEvent,
 )
-from basalt_agent.models.openai_compat import OpenAICompatModel
-from basalt_agent.types import AgentResult, Message, ModelResponse, TokenUsage, ToolCall, ToolSchema
+from basalt_harness.models.openai_compat import OpenAICompatModel
+from basalt_harness.types import (
+    AgentResult,
+    Message,
+    ModelResponse,
+    TokenUsage,
+    ToolCall,
+    ToolSchema,
+)
 
 
 class _FakeTTYStream(io.StringIO):
@@ -418,7 +425,7 @@ def test_cli_selects_one_config_without_exporting_secrets(
     monkeypatch.chdir(project)
     for key in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_API_BASE"):
         monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv("BASALT_AGENT_MODEL", "shell-model")
+    monkeypatch.setenv("BASALT_HARNESS_MODEL", "shell-model")
     (project / ".env").write_text(
         "OPENAI_API_KEY=local\nOPENAI_BASE_URL=https://project.invalid/v1\n", encoding="utf-8"
     )
@@ -426,9 +433,9 @@ def test_cli_selects_one_config_without_exporting_secrets(
     assert local.api_key == "local"
     assert local.base_url == "https://project.invalid/v1"
 
-    config = tmp_path / ".config" / "basalt-agent" / ".env"
+    config = tmp_path / ".config" / "basalt-harness" / ".env"
     config.parent.mkdir(parents=True)
-    config.write_text("OPENAI_API_KEY=user\nBASALT_AGENT_MODEL=file-model\n", encoding="utf-8")
+    config.write_text("OPENAI_API_KEY=user\nBASALT_HARNESS_MODEL=file-model\n", encoding="utf-8")
     user = OpenAICompatModel.from_env(cli._model_environment())
     assert user.api_key == "user"
     assert user.base_url == "https://api.openai.com/v1"

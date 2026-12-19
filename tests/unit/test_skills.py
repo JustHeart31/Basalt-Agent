@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from basalt_agent import (
+from basalt_harness import (
     LoadSkillTool,
     SkillLoader,
     SkillMetadata,

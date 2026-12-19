@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="348" viewBox="0 0 880 348" role="img" aria-labelledby="title desc">
-  <title id="title">basalt-agent 分层可扩展架构</title>
+  <title id="title">BasaltHarness 分层可扩展架构</title>
   <desc id="desc">BasaltAgent 核心控制层通过清晰契约调度模型/记忆层与工具/沙箱层，并将显式状态与运行轨迹持久化以便离线测试与机制演进。</desc>
   <style>
     text { text-anchor: middle; fill: #192338; font: 16px "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif }

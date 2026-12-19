@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from basalt_agent import (
+from basalt_harness import (
     QWEN3_6_27B_PROFILE,
     ModelResponse,
     TokenUsage,
@@ -14,7 +14,7 @@ from basalt_agent import (
     compute_prefix_reuse_tokens,
     compute_turn_flops,
 )
-from basalt_agent.types import Message
+from basalt_harness.types import Message
 
 
 class _StubModel:
@@ -58,7 +58,7 @@ def test_compute_prefix_reuse_tokens_across_append_and_mid_edit() -> None:
     prompt3_mid_edit = [sys_msg, {"role": "user", "content": "EDITED"}, a1, u2]
     prompt4_new_sys = [{"role": "system", "content": "CHANGED"}, u1, a1, u2]
 
-    from basalt_agent.memory.metrics import canonicalize_message
+    from basalt_harness.memory.metrics import canonicalize_message
 
     history = [tuple(canonicalize_message(m) for m in prompt1)]
     matched, reused_est, curr_est = compute_prefix_reuse_tokens(history, prompt2)

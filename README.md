@@ -1,9 +1,9 @@
 <div align="center">
-  <p><img src="assets/logo.png" width="210" alt="Basalt-agent" /></p>
-  <h1>Basalt-Agent</h1>
+  <p><img src="assets/logo.png" width="210" alt="BasaltHarness" /></p>
+  <h1>BasaltHarness</h1>
   <p><strong>用 Python 从零构建模块化 AI Agent</strong></p>
   <p>
-    <a href="https://github.com/JustHeart31/Basalt-Agent/actions/workflows/ci.yml"><img src="https://github.com/JustHeart31/Basalt-Agent/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/JustHeart31/BasaltHarness/actions/workflows/ci.yml"><img src="https://github.com/JustHeart31/BasaltHarness/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%2B-1e3a8a?style=flat-square" alt="Python 3.11+" /></a>
     <a href="pyproject.toml"><img src="https://img.shields.io/badge/ruff-checked-2563eb?style=flat-square" alt="Ruff" /></a>
     <a href="pyproject.toml"><img src="https://img.shields.io/badge/mypy-strict-2563eb?style=flat-square" alt="Mypy strict" /></a>
@@ -19,9 +19,9 @@
   </p>
 </div>
 
-**Basalt-Agent**（包名 `basalt_agent`）是一个长期维护的个人 AI Agent 项目，不依赖特定的重型框架。项目按**描述思路 → 明确契约 → 实现模块 → 离线测试**的流程，逐步实现工具调用、记忆、规划与反思、人工确认和多智能体协作等功能。
+**BasaltHarness**（包名 `basalt_harness`）是一个长期维护的个人 AI Agent 项目，不依赖特定的重型框架。项目按**描述思路 → 明确契约 → 实现模块 → 离线测试**的流程，逐步实现工具调用、记忆、规划与反思、人工确认和多智能体协作等功能。
 
-![basalt-agent 分层可扩展架构：BasaltAgent 调度模型与记忆层、工具与沙箱层，并持久化状态与运行轨迹](assets/architecture.svg)
+![BasaltHarness 分层可扩展架构：BasaltAgent 调度模型与记忆层、工具与沙箱层，并持久化状态与运行轨迹](assets/architecture.svg)
 
 ## 设计理念
 
@@ -35,8 +35,8 @@
 需要 Python 3.11+。以下命令适用于 Linux 和 macOS。
 
 ```bash
-git clone https://github.com/JustHeart31/Basalt-Agent.git
-cd Basalt-Agent
+git clone https://github.com/JustHeart31/BasaltHarness.git
+cd BasaltHarness
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e ".[dev]"
@@ -56,13 +56,13 @@ basalt "查看当前目录并总结 pyproject.toml 内容"
 
 ```bash
 make install-cli
-mkdir -p "$HOME/.config/basalt-agent"
-ln -s "$PWD/.env" "$HOME/.config/basalt-agent/.env"
+mkdir -p "$HOME/.config/basalt-harness"
+ln -s "$PWD/.env" "$HOME/.config/basalt-harness/.env"
 ```
 
 确保 `~/.local/bin` 在 `PATH` 中，之后无需激活虚拟环境。软链接依赖本地仓库和 `.venv`。默认工作区为启动命令的目录，可通过 `basalt --cwd /path/to/project` 指定。
 
-已导出的同名环境变量优先。CLI 使用 `~/.config/basalt-agent/.env`，没有用户配置时才读取启动目录的 `.env`。两个文件不会混用。原有的 `python -m basalt_agent` 入口仍可使用。
+已导出的同名环境变量优先。CLI 使用 `~/.config/basalt-harness/.env`，没有用户配置时才读取启动目录的 `.env`。两个文件不会混用。原有的 `python -m basalt_harness` 入口仍可使用。
 
 ### 查看运行统计
 
@@ -70,9 +70,9 @@ ln -s "$PWD/.env" "$HOME/.config/basalt-agent/.env"
 
 ```text
     • Step 1 · Model 1.8s · 2 tool calls
-    ● Read(src/basalt_agent/agent.py)
+    ● Read(src/basalt_harness/agent.py)
     …
-    ● Read(src/basalt_agent/cli.py)
+    ● Read(src/basalt_harness/cli.py)
     …
     • Step 2 · Model 2.1s · 0 tool calls
 …
@@ -84,7 +84,7 @@ ln -s "$PWD/.env" "$HOME/.config/basalt-agent/.env"
 Python 调用示例：
 
 ```python
-from basalt_agent import BasaltAgent, BashTool, OpenAICompatModel
+from basalt_harness import BasaltAgent, BashTool, OpenAICompatModel
 
 agent = BasaltAgent(
     model=OpenAICompatModel.from_env(),
@@ -105,7 +105,7 @@ make check
 ## 项目结构
 
 ```text
-basalt-agent/
+BasaltHarness/
 ├── .github/workflows/ci.yml   # GitHub Actions 质量门禁
 ├── assets/                    # 仓库图标与架构图
 ├── docs/
@@ -113,7 +113,7 @@ basalt-agent/
 │   └── decisions/             # 架构决策记录 (ADR)
 ├── scripts/
 │   └── check.sh               # 本地一键检查脚本
-├── src/basalt_agent/          # 核心源码包
+├── src/basalt_harness/        # 核心源码包
 │   ├── agent.py               # BasaltAgent 主循环（全局 messages）
 │   ├── cli.py                 # 命令行入口
 │   ├── protocols.py           # Model / Tool 抽象契约
@@ -136,7 +136,7 @@ basalt-agent/
 
 | 阶段 | 聚焦主题 | 关键产出 | 状态 |
 | --- | --- | --- | --- |
-| 00 | 项目初始化与质量门禁 | `src/basalt_agent`、`ruff` + `mypy` + `pytest` + CI | 已完成 |
+| 00 | 项目初始化与质量门禁 | `src/basalt_harness`、`ruff` + `mypy` + `pytest` + CI | 已完成 |
 | 01 | 最简 Agent Loop | 全局 `messages`、`BashTool`、无 tool call 终止、`OpenAICompatModel` | 已完成 |
 | 02+ | 机制扩展与组合 | 记忆、规划/反思、HITL、多智能体、评测集 | 规划中 |
 

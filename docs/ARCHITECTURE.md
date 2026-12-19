@@ -1,6 +1,6 @@
 # Architecture & Evolution Guide
 
-`basalt-agent` 取意玄武岩（Basalt）的致密基岩与六方柱状节理：通过清晰契约将记忆、规划、工具调用、人工确认与多智能体协作等不同机制稳固咬合在一起，在持续实验演进中保持仓库长期稳健。
+`BasaltHarness` 取意玄武岩（Basalt）的致密基岩与六方柱状节理：通过清晰契约将记忆、规划、工具调用、人工确认与多智能体协作等不同机制稳固咬合在一起，在持续实验演进中保持仓库长期稳健。
 
 ## 核心设计原则
 
@@ -15,28 +15,28 @@
 
 ## 当前模块结构
 
-- `src/basalt_agent/types.py`：核心数据结构（`Message`、`ToolSchema`、`ToolCall`、`TokenUsage`、`ModelResponse`、`AgentResult`）
-- `src/basalt_agent/protocols.py`：抽象接口契约（`Model`、`Tool`）
-- `src/basalt_agent/events.py`：运行期结构化事件契约（`AgentEvent`、`EventHandler` 及各类步骤/模型/工具/停止事件）
-- `src/basalt_agent/context.py`：上下文统筹骨架（`ContextManager`、`ContextStats`、`ContextTransform`、`ContextPreparer`、`estimate_message_tokens`、`estimate_messages_chars`、`estimate_messages_tokens`），管理对话账本、P0 `pinned_constraints` 与模型视图编译
-- `src/basalt_agent/compaction.py`：四步渐进式上下文压缩引擎（`CompactionConfig`、`ContextCompactor`、`apply_tool_result_budget`、`snip_compact`、`micro_compact`、`compact_history`），内置优先级保护与多次压缩约束防漂移机制
-- `src/basalt_agent/memory/`：短期上下文压缩与轨迹效率指标体系
+- `src/basalt_harness/types.py`：核心数据结构（`Message`、`ToolSchema`、`ToolCall`、`TokenUsage`、`ModelResponse`、`AgentResult`）
+- `src/basalt_harness/protocols.py`：抽象接口契约（`Model`、`Tool`）
+- `src/basalt_harness/events.py`：运行期结构化事件契约（`AgentEvent`、`EventHandler` 及各类步骤/模型/工具/停止事件）
+- `src/basalt_harness/context.py`：上下文统筹骨架（`ContextManager`、`ContextStats`、`ContextTransform`、`ContextPreparer`、`estimate_message_tokens`、`estimate_messages_chars`、`estimate_messages_tokens`），管理对话账本、P0 `pinned_constraints` 与模型视图编译
+- `src/basalt_harness/compaction.py`：四步渐进式上下文压缩引擎（`CompactionConfig`、`ContextCompactor`、`apply_tool_result_budget`、`snip_compact`、`micro_compact`、`compact_history`），内置优先级保护与多次压缩约束防漂移机制
+- `src/basalt_harness/memory/`：短期上下文压缩与轨迹效率指标体系
   - `threshold.py`：软/硬双阈值压缩变换器（`ThresholdCompactionTransform`、`ThresholdCompactionConfig`、`ExtractiveSummarizer`、`ModelSummarizer`）
   - `clm.py`：论文 Context Language Models（CLM）上下文即文件双向同步管理器（`CLMContextManager`、`CLMConfig`、`sanitize_openai_messages`）
   - `metrics.py`：Prefix-Reuse FLOPs 估算与轨迹采集器（`ModelFlopProfile`、`TrajectoryTracker`、`TrackingModel`）
-- `src/basalt_agent/agent.py`：基于 `ContextManager`、`ToolHandler`、`HookRegistry` 与事件发射的主控循环（`BasaltAgent`）
-- `src/basalt_agent/hooks.py`：生命周期 Hook 协议、调度器（`HookRegistry`）与内置检查器（`PermissionPreToolHook`、`OutputFormatPostToolHook`）
-- `src/basalt_agent/skills.py`：渐进式技能索引、按需加载器与 Slash Command 解析（`SkillLoader`、`SkillMetadata`、`LoadSkillTool`、`resolve_skill_slash_command`）
-- `src/basalt_agent/todo.py`：内存任务清单组件（`TodoStore`、`TodoWriteTool`、`TodoStopHook`）
-- `src/basalt_agent/models/`：LLM 调用适配器（目前为零第三方依赖的 `OpenAICompatModel`）
-- `src/basalt_agent/tools/`：工具调度层（`ToolHandler`、`create_default_tool_handler`）与基础工具实现（`BashTool`、`ReadFileTool`、`WriteFileTool`、`EditFileTool`、`TodoWriteTool`、`LoadSkillTool`）
-- `src/basalt_agent/display.py`：零外部依赖的 Claude Code / Codex CLI 风格终端渲染器（`TerminalDisplay`、`DisplayConfig`、实时思考计时 Spinner 与 Markdown 样式）
-- `src/basalt_agent/cli.py`：命令行入口、`.env` 加载、展示参数控制、工作区 `.transcripts/` 压缩装配与交互命令分发（`/help`、`/status`、`/thinking`、`/verbose`、`/clear`、`/skills`）
+- `src/basalt_harness/agent.py`：基于 `ContextManager`、`ToolHandler`、`HookRegistry` 与事件发射的主控循环（`BasaltAgent`）
+- `src/basalt_harness/hooks.py`：生命周期 Hook 协议、调度器（`HookRegistry`）与内置检查器（`PermissionPreToolHook`、`OutputFormatPostToolHook`）
+- `src/basalt_harness/skills.py`：渐进式技能索引、按需加载器与 Slash Command 解析（`SkillLoader`、`SkillMetadata`、`LoadSkillTool`、`resolve_skill_slash_command`）
+- `src/basalt_harness/todo.py`：内存任务清单组件（`TodoStore`、`TodoWriteTool`、`TodoStopHook`）
+- `src/basalt_harness/models/`：LLM 调用适配器（目前为零第三方依赖的 `OpenAICompatModel`）
+- `src/basalt_harness/tools/`：工具调度层（`ToolHandler`、`create_default_tool_handler`）与基础工具实现（`BashTool`、`ReadFileTool`、`WriteFileTool`、`EditFileTool`、`TodoWriteTool`、`LoadSkillTool`）
+- `src/basalt_harness/display.py`：零外部依赖的 Claude Code / Codex CLI 风格终端渲染器（`TerminalDisplay`、`DisplayConfig`、实时思考计时 Spinner 与 Markdown 样式）
+- `src/basalt_harness/cli.py`：命令行入口、`.env` 加载、展示参数控制、工作区 `.transcripts/` 压缩装配与交互命令分发（`/help`、`/status`、`/thinking`、`/verbose`、`/clear`、`/skills`）
 - `evals/context_comparison/`：双阈值压缩 vs 论文 CLM 对比评测套件（支持 `offline` 确定性验证与 `live` 真实模型实测）
 
 ## 终端入口与配置
 
-`basalt` 与 `python -m basalt_agent` 共用 `cli.main()`。`make install-cli` 将虚拟环境中已有的命令链接到 `~/.local/bin`。CLI 独立选择用户配置文件或启动目录配置文件，并将配置快照传入 `OpenAICompatModel.from_env()`。工作区仍由启动目录或 `--cwd` 决定。详见 [ADR-009](decisions/009-user-cli.md)。
+`basalt` 与 `python -m basalt_harness` 共用 `cli.main()`。`make install-cli` 将虚拟环境中已有的命令链接到 `~/.local/bin`。CLI 独立选择用户配置文件或启动目录配置文件，并将配置快照传入 `OpenAICompatModel.from_env()`。工作区仍由启动目录或 `--cwd` 决定。详见 [ADR-009](decisions/009-user-cli.md)。
 
 ## 模型轮次与工具调用
 
@@ -46,10 +46,10 @@
 
 ## 后续模块演进方向（按需逐步建立）
 
-- `src/basalt_agent/core/`：消息、事件、状态、Protocol 契约与异常体系
-- `src/basalt_agent/models/`：LLM 调用抽象与适配器
-- `src/basalt_agent/tools/`：工具定义、Schema 校验与注册表
-- `src/basalt_agent/environments/`：本地或隔离沙箱执行环境
-- `src/basalt_agent/memory/`：短期上下文压缩与长期记忆机制
-- `src/basalt_agent/mechanisms/`：可组合控制流与机制（ReAct、规划与反思、人工确认、子代理协作等）
+- `src/basalt_harness/core/`：消息、事件、状态、Protocol 契约与异常体系
+- `src/basalt_harness/models/`：LLM 调用抽象与适配器
+- `src/basalt_harness/tools/`：工具定义、Schema 校验与注册表
+- `src/basalt_harness/environments/`：本地或隔离沙箱执行环境
+- `src/basalt_harness/memory/`：短期上下文压缩与长期记忆机制
+- `src/basalt_harness/mechanisms/`：可组合控制流与机制（ReAct、规划与反思、人工确认、子代理协作等）
 - `evals/`：可复现的任务评测与轨迹回放

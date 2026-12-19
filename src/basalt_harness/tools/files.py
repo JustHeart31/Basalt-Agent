@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from basalt_agent.types import ToolSchema
+from basalt_harness.types import ToolSchema
 
 _READ_FILE_SCHEMA = ToolSchema(
     name="read_file",

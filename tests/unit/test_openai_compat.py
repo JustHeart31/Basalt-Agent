@@ -9,13 +9,13 @@ from urllib import request
 
 import pytest
 
-from basalt_agent.models.openai_compat import (
+from basalt_harness.models.openai_compat import (
     ModelError,
     OpenAICompatModel,
     parse_openai_message,
     parse_openai_usage,
 )
-from basalt_agent.types import TokenUsage, ToolSchema
+from basalt_harness.types import TokenUsage, ToolSchema
 
 
 def test_parse_openai_message_text_only() -> None:
@@ -106,7 +106,7 @@ def test_openai_compat_model_generate_formats_request(monkeypatch: pytest.Monkey
     resp = model.generate([{"role": "user", "content": "hi"}], tools=[schema])
 
     assert captured["url"] == "https://example.com/v1/chat/completions"
-    assert captured["user_agent"] == "basalt-agent/0.1.0"
+    assert captured["user_agent"] == "basalt-harness/0.1.0"
     assert captured["accept"] == "application/json"
     assert captured["body"]["model"] == "gpt-test"
     assert captured["body"]["tools"][0]["function"]["name"] == "bash"
@@ -119,7 +119,7 @@ def test_from_env_uses_openai_api_base_fallback(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-env")
     monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
     monkeypatch.setenv("OPENAI_API_BASE", "https://proxy.example/v1")
-    monkeypatch.setenv("BASALT_AGENT_MODEL", "deepseek-chat")
+    monkeypatch.setenv("BASALT_HARNESS_MODEL", "deepseek-chat")
 
     model = OpenAICompatModel.from_env()
     assert model.api_key == "sk-env"

@@ -2,13 +2,13 @@
 
 from pathlib import Path
 
-from basalt_agent.hooks import HookRegistry
-from basalt_agent.protocols import Tool
-from basalt_agent.skills import LoadSkillTool, SkillLoader
-from basalt_agent.todo import TodoStore, TodoWriteTool
-from basalt_agent.tools.bash import BashTool
-from basalt_agent.tools.files import EditFileTool, ReadFileTool, WriteFileTool
-from basalt_agent.tools.handler import ToolHandler
+from basalt_harness.hooks import HookRegistry
+from basalt_harness.protocols import Tool
+from basalt_harness.skills import LoadSkillTool, SkillLoader
+from basalt_harness.todo import TodoStore, TodoWriteTool
+from basalt_harness.tools.bash import BashTool
+from basalt_harness.tools.files import EditFileTool, ReadFileTool, WriteFileTool
+from basalt_harness.tools.handler import ToolHandler
 
 __all__ = [
     "BashTool",

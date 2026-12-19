@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Protocol, TypeAlias
 
-from basalt_agent.types import AgentResult, ModelResponse, ToolCall
+from basalt_harness.types import AgentResult, ModelResponse, ToolCall
 
 
 @dataclass(frozen=True, slots=True)

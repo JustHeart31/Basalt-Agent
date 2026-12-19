@@ -3,8 +3,8 @@
 import time
 from collections.abc import Sequence
 
-from basalt_agent.context import ContextManager, ContextPreparer
-from basalt_agent.events import (
+from basalt_harness.context import ContextManager, ContextPreparer
+from basalt_harness.events import (
     AgentEvent,
     EventHandler,
     ModelCallCompletedEvent,
@@ -16,11 +16,11 @@ from basalt_agent.events import (
     ToolCallCompletedEvent,
     ToolCallStartedEvent,
 )
-from basalt_agent.hooks import HookRegistry, StopContext
-from basalt_agent.protocols import Model, Tool
-from basalt_agent.skills import SkillLoader
-from basalt_agent.tools.handler import ToolHandler
-from basalt_agent.types import AgentResult, Message, TokenUsage
+from basalt_harness.hooks import HookRegistry, StopContext
+from basalt_harness.protocols import Model, Tool
+from basalt_harness.skills import SkillLoader
+from basalt_harness.tools.handler import ToolHandler
+from basalt_harness.types import AgentResult, Message, TokenUsage
 
 DEFAULT_MAX_STEPS = 50
 DEFAULT_SYSTEM_PROMPT = (

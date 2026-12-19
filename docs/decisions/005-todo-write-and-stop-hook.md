@@ -9,7 +9,7 @@
 
 ## 决策方案
 
-1. **显式内存状态容器 `TodoStore`（`src/basalt_agent/todo.py`）**：
+1. **显式内存状态容器 `TodoStore`（`src/basalt_harness/todo.py`）**：
    - 使用不可变 `TodoItem(id, content, status)` 记录任务项，状态限定为 `pending` / `in_progress` / `completed`。
    - 内置三项校验护栏：条目 `id` 非空唯一且 `content` 非空、总数不超过 `max_items`（默认 20）、同一时刻最多只有 1 个 `in_progress` 任务，迫使模型聚焦当前步骤。
    - 不使用全局单例，通过构造函数将同一个 `TodoStore` 注入工具与 Hook。

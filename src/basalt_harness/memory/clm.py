@@ -8,13 +8,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from basalt_agent.context import (
+from basalt_harness.context import (
     ContextManager,
     ContextStats,
     ContextTransform,
     _message_char_count,
 )
-from basalt_agent.types import Message, ModelResponse
+from basalt_harness.types import Message, ModelResponse
 
 _TURN_HEADER_RE = re.compile(r"^\[\[CTX_TURN\s+\S+(?:\s+(.*?))?\]\]\s*$")
 _ATTR_RE = re.compile(r"([a-zA-Z_][a-zA-Z0-9_]*)=([^\s\]]+)")

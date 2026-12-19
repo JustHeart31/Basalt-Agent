@@ -11,13 +11,13 @@
 
 ## 决策方案
 
-1. **账本与模型视图分离（`src/basalt_agent/context.py`）**：
+1. **账本与模型视图分离（`src/basalt_harness/context.py`）**：
    - `ContextManager` 内部维护完整、只追加的原始 `messages` 列表（便于回溯、审计与展示），提供语义化写入接口：`add_user`、`add_assistant`、`add_tool`、`add_message`。
    - 每次调模型前统一通过 `build_messages()` 先浅拷贝消息字典，再按注册顺序流经 `ContextTransform` 管线生成模型视图，确保任何变换绝不破坏原始历史。
 2. **轻量统计与预算观测（`ContextStats`）**：
    - 提供零外部依赖的 `estimate_messages_tokens`（字符粗估）与 `ContextStats` 只读快照，记录 `message_count`、`total_chars`、`estimated_tokens`、`last_prompt_tokens` 与可选 `token_budget`，并计算 `usage_ratio`。
    - `BasaltAgent` 每轮收到模型响应后调用 `record_usage(response.usage)` 回填真实 `prompt_tokens`。
-3. **主循环兼容接入（`src/basalt_agent/agent.py`）**：
+3. **主循环兼容接入（`src/basalt_harness/agent.py`）**：
    - `BasaltAgent.__init__` 新增可选 `context_manager` 参数（与 `messages` 参数互斥）；未传时自动创建默认 `ContextManager`。
    - 保留 `BasaltAgent.messages` 为只读 `@property` 透传 `self.context_manager.messages`，保持既有调用方与测试零破坏。
 

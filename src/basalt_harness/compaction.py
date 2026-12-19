@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from basalt_agent.context import estimate_messages_chars
-from basalt_agent.protocols import Model
-from basalt_agent.types import Message
+from basalt_harness.context import estimate_messages_chars
+from basalt_harness.protocols import Model
+from basalt_harness.types import Message
 
 _OFFLOAD_MARKER = "[Tool result offloaded to "
 _MICRO_MARKER = "[Compacted tool result:"

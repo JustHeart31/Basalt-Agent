@@ -13,12 +13,12 @@
 
 ## 决策方案
 
-1. **极简 `ToolHandler`（`src/basalt_agent/tools/handler.py`）**：
+1. **极简 `ToolHandler`（`src/basalt_harness/tools/handler.py`）**：
    - 集中管理 `register()`、`get()`、`names`、`schemas` 与 `handle(call: ToolCall) -> str`。
    - 统一承接 `parse_error`、未知工具名及工具执行异常的兜底转换，作为文本观察返回给模型自纠。
    - 提供 `create_default_tool_handler(workspace=None)` 工厂函数组装默认工具集。
    - `BasaltAgent` 支持直接传入 `tool_handler`（并与 `tools` 参数保持向后兼容，禁止两者同时指定）。
-2. **文件工具三件套（`src/basalt_agent/tools/files.py`）**：
+2. **文件工具三件套（`src/basalt_harness/tools/files.py`）**：
    - `ReadFileTool`：按 1-based 行范围读取 UTF-8 文本文件，默认单次最多返回 200 行与 12,000 字符截断，并拦截二进制文件或目录目标。
    - `WriteFileTool`：完整写入文本内容，自动创建缺失父目录。
    - `EditFileTool`：精确片段替换，默认要求 `old_text` 唯一匹配（多处匹配需补充上下文或显式开启 `replace_all=True`），避免盲改。

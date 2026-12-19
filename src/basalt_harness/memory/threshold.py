@@ -5,10 +5,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from basalt_agent.context import ContextStats, estimate_messages_tokens
-from basalt_agent.models.openai_compat import ModelError
-from basalt_agent.protocols import Model
-from basalt_agent.types import Message
+from basalt_harness.context import ContextStats, estimate_messages_tokens
+from basalt_harness.models.openai_compat import ModelError
+from basalt_harness.protocols import Model
+from basalt_harness.types import Message
 
 _SOFT_FOLD_PREFIX = "[soft-compacted "
 _HARD_SUMMARY_PREFIX = "[CONVERSATION SUMMARY — earlier turns compacted]"

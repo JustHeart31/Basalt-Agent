@@ -11,27 +11,27 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from basalt_agent.agent import BasaltAgent
-from basalt_agent.cli import _model_environment
-from basalt_agent.context import ContextManager
-from basalt_agent.memory.clm import CLMConfig, CLMContextManager
-from basalt_agent.memory.metrics import (
+from basalt_harness.agent import BasaltAgent
+from basalt_harness.cli import _model_environment
+from basalt_harness.context import ContextManager
+from basalt_harness.memory.clm import CLMConfig, CLMContextManager
+from basalt_harness.memory.metrics import (
     QWEN3_6_27B_PROFILE,
     TrackingModel,
     TrajectoryMetrics,
     TrajectoryTracker,
 )
-from basalt_agent.memory.threshold import (
+from basalt_harness.memory.threshold import (
     ExtractiveSummarizer,
     ModelSummarizer,
     ThresholdCompactionConfig,
     ThresholdCompactionTransform,
 )
-from basalt_agent.models.openai_compat import ModelError, OpenAICompatModel
-from basalt_agent.protocols import Model, Tool
-from basalt_agent.tools.bash import BashTool
-from basalt_agent.tools.files import EditFileTool, ReadFileTool, WriteFileTool
-from basalt_agent.types import Message, ModelResponse, TokenUsage, ToolCall, ToolSchema
+from basalt_harness.models.openai_compat import ModelError, OpenAICompatModel
+from basalt_harness.protocols import Model, Tool
+from basalt_harness.tools.bash import BashTool
+from basalt_harness.tools.files import EditFileTool, ReadFileTool, WriteFileTool
+from basalt_harness.types import Message, ModelResponse, TokenUsage, ToolCall, ToolSchema
 from evals.context_comparison.tasks import BenchmarkTask, build_benchmark_tasks
 
 MethodName = Literal["base", "threshold_soft_hard", "clm_file"]

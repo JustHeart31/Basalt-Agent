@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, TextIO, TypeAlias
 
-from basalt_agent.events import (
+from basalt_harness.events import (
     AgentEvent,
     ModelCallCompletedEvent,
     ModelCallStartedEvent,
@@ -21,7 +21,7 @@ from basalt_agent.events import (
     ToolCallCompletedEvent,
     ToolCallStartedEvent,
 )
-from basalt_agent.types import TokenUsage, ToolCall
+from basalt_harness.types import TokenUsage, ToolCall
 
 ColorMode: TypeAlias = Literal["auto", "always", "never"]
 
@@ -453,7 +453,7 @@ class TerminalDisplay:
         """渲染紧凑的交互模式启动面板。"""
         if self.config.quiet:
             return
-        from basalt_agent import __version__
+        from basalt_harness import __version__
 
         style = self.style
         cwd_text = _shorten_workspace(workspace)

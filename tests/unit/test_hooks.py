@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from basalt_agent import (
+from basalt_harness import (
     BasaltAgent,
     HookRegistry,
     ModelResponse,
@@ -20,7 +20,7 @@ from basalt_agent import (
     ToolHandler,
     ToolSchema,
 )
-from basalt_agent.types import Message
+from basalt_harness.types import Message
 
 
 class _EchoTool:

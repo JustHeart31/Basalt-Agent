@@ -4,8 +4,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, TypeAlias
 
-from basalt_agent.hooks import StopContext, StopDecision
-from basalt_agent.types import ToolSchema
+from basalt_harness.hooks import StopContext, StopDecision
+from basalt_harness.types import ToolSchema
 
 TodoStatus: TypeAlias = Literal["pending", "in_progress", "completed"]
 

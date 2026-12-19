@@ -12,13 +12,13 @@
 
 ## 决策方案
 
-1. **三阶段 Hook 协议与 `HookRegistry`（`src/basalt_agent/hooks.py`）**：
+1. **三阶段 Hook 协议与 `HookRegistry`（`src/basalt_harness/hooks.py`）**：
    - 定义 `PreToolContext` / `PreToolDecision`、`PostToolContext` / `PostToolDecision`、`StopContext` / `StopDecision` 数据结构，以及对应的可调用 `Protocol`（`PreToolHook`、`PostToolHook`、`StopHook`），同时兼容普通函数与带状态的可调用类。
    - `HookRegistry` 负责顺序调度：
      - `run_pre_tool`：任一拒绝立即短路；**采用 fail-closed 策略**，Hook 抛出异常视为拒绝，防止安全校验失效时意外放行。
      - `run_post_tool`：按顺序链式流转，前一跳改写后的 `output` 传给下一跳。
      - `run_stop`：正常结束（`completed`）时允许 `StopHook` 注入反馈并要求继续；达到 `max_steps` 时仍通知所有 `StopHook`，但强制允许停机，**绝不允许绕过 `max_steps` 硬护栏**。
-2. **内置检查器（`src/basalt_agent/hooks.py`）**：
+2. **内置检查器（`src/basalt_harness/hooks.py`）**：
    - `PermissionPreToolHook`：支持工具白名单（`allowed_tools`）、黑名单（`denied_tools`）、高危 `bash` 正则拦截（`blocked_bash_patterns`）以及可选人工确认回调（未配置回调时同样 fail-closed 拒绝）。
    - `OutputFormatPostToolHook`：支持 ANSI 转义清理、`\r\n`/`\r` 归一化、空输出兜底、可选 `[tool:<name>]` 前缀与超长首尾截断。
 3. **分层集成（`ToolHandler` 与 `BasaltAgent`）**：

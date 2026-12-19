@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from basalt_agent import (
+from basalt_harness import (
     CompactionConfig,
     ContextCompactor,
     ModelResponse,
@@ -17,7 +17,7 @@ from basalt_agent import (
     micro_compact,
     snip_compact,
 )
-from basalt_agent.types import Message
+from basalt_harness.types import Message
 
 
 class _SummaryFakeModel:

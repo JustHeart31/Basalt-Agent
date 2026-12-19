@@ -8,25 +8,25 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from basalt_agent.agent import DEFAULT_MAX_STEPS, DEFAULT_SYSTEM_PROMPT, BasaltAgent
-from basalt_agent.compaction import CompactionConfig, ContextCompactor
-from basalt_agent.display import ColorMode, DisplayConfig, TerminalDisplay
-from basalt_agent.hooks import (
+from basalt_harness.agent import DEFAULT_MAX_STEPS, DEFAULT_SYSTEM_PROMPT, BasaltAgent
+from basalt_harness.compaction import CompactionConfig, ContextCompactor
+from basalt_harness.display import ColorMode, DisplayConfig, TerminalDisplay
+from basalt_harness.hooks import (
     HookRegistry,
     OutputFormatPostToolHook,
     PermissionPreToolHook,
 )
-from basalt_agent.models.openai_compat import ModelError, OpenAICompatModel
-from basalt_agent.skills import SkillLoader, resolve_skill_slash_command
-from basalt_agent.todo import TodoStopHook, TodoStore
-from basalt_agent.tools import create_default_tool_handler
-from basalt_agent.types import TokenUsage
+from basalt_harness.models.openai_compat import ModelError, OpenAICompatModel
+from basalt_harness.skills import SkillLoader, resolve_skill_slash_command
+from basalt_harness.todo import TodoStopHook, TodoStore
+from basalt_harness.tools import create_default_tool_handler
+from basalt_harness.types import TokenUsage
 
 
 def _model_environment() -> dict[str, str]:
     """优先使用用户配置，仅在未配置时读取当前目录的 .env，不向工具进程注入密钥。"""
     env = os.environ.copy()
-    path = Path.home() / ".config" / "basalt-agent" / ".env"
+    path = Path.home() / ".config" / "basalt-harness" / ".env"
     if not path.is_file():
         path = Path(".env")
     if not path.is_file():

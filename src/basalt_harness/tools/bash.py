@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from basalt_agent.types import ToolSchema
+from basalt_harness.types import ToolSchema
 
 _BASH_SCHEMA = ToolSchema(
     name="bash",

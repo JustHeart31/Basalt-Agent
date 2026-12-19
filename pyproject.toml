@@ -3,7 +3,7 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "basalt-agent"
+name = "basalt-harness"
 version = "0.1.0"
 description = "An extensible, rock-solid AI agent framework crafted iteratively from scratch."
 readme = "README.md"
@@ -22,17 +22,17 @@ dev = [
 ]
 
 [project.scripts]
-basalt = "basalt_agent.cli:main"
+basalt = "basalt_harness.cli:main"
 
 [project.urls]
-Repository = "https://github.com/JustHeart31/Basalt-Agent"
+Repository = "https://github.com/JustHeart31/BasaltHarness"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["basalt_agent*"]
+include = ["basalt_harness*"]
 
 [tool.setuptools.package-data]
-basalt_agent = ["py.typed"]
+basalt_harness = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

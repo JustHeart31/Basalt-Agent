@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, TypeAlias
 
-from basalt_agent.types import ToolSchema
+from basalt_harness.types import ToolSchema
 
 SlashSkillAction: TypeAlias = Literal["passthrough", "local_reply", "run_prompt"]
 
